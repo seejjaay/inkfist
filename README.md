@@ -13,6 +13,8 @@ npm start
 2. Scan the QR code with each phone (same Wi-Fi). Hold the phone in landscape.
 3. Each player presses PUNCH when ready. Best of 3.
 
+The **new code** button under the room code starts a fresh room (a second tap is needed if anyone is connected, since it disconnects their phones and spectators).
+
 Windows will ask to let Node through the firewall the first time. Allow **Private networks**, or the phones can't reach the PC. If the QR points at the wrong network adapter, start with `HOST_IP=192.168.x.x npm start`.
 
 No phone handy? Keyboard works too. P1: `WASD` + `F` punch, `G` kick, `H` block, `J` special. P2: arrows + `K` `L` `;` `'`. `Esc` returns to the lobby. Add `?debug` to the display URL to draw hurt/hit boxes.

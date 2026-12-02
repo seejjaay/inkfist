@@ -15,6 +15,7 @@ const net = connect({ role: 'watch', room: params.get('room') || '' });
 let displayUp = false;
 let lastSnapAt = 0;
 let room = '';
+let dead = false; // room closed / not found / full: final, the per-frame status below must not overwrite it
 
 function note(title, text) {
   $('note-title').textContent = title;
@@ -33,8 +34,9 @@ net.on('display', ({ up }) => {
   displayUp = up;
   if (!up) note('Monitor offline', 'Waiting for the screen to come back…');
 });
-net.on('noroom', () => note('Room not found', 'Check the spectator link on the monitor.'));
-net.on('full', () => note('Too many spectators', 'This room is at its viewer limit.'));
+net.on('closed', () => { dead = true; note('Room closed', 'The monitor made a new room. Ask for the new spectator link.'); });
+net.on('noroom', () => { dead = true; note('Room not found', 'Check the spectator link on the monitor.'); });
+net.on('full', () => { dead = true; note('Too many spectators', 'This room is at its viewer limit.'); });
 net.on('close', () => {
   if (!document.getElementById('note').classList.contains('show')) note('Reconnecting…', 'Hang on, trying again.');
   document.body.classList.remove('live');
@@ -58,6 +60,7 @@ function frame(now) {
   } else {
     renderer.draw(m, { hud: false });
   }
+  if (dead) { requestAnimationFrame(frame); return; }
   if (waiting && displayUp) note('Waiting for the fight', 'Players are still joining…');
   else if (spec.got && displayUp && now - lastSnapAt < 3000) hideNote();
   // No snapshots for a while but the monitor is up: it probably stopped streaming; say so.

@@ -54,6 +54,15 @@ export function connect({ role, room = '', id = '', token = '' }) {
     get connected() {
       return !!ws && ws.readyState === WebSocket.OPEN;
     },
+    /** Drop the current connection and reconnect to another room ('' = ask the server for a fresh one). */
+    switchRoom(room = '') {
+      params.room = room;
+      clearTimeout(retryTimer);
+      const old = ws;
+      if (old) { old.onclose = null; old.onmessage = null; old.close(); }
+      retries = 0;
+      open();
+    },
     reconnectNow() {
       if (closed || (ws && ws.readyState <= WebSocket.OPEN)) return;
       clearTimeout(retryTimer);

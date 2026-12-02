@@ -85,6 +85,33 @@ $('copy-watch').addEventListener('click', async () => {
   setTimeout(() => { $('copy-watch').textContent = 'copy link'; }, 1800);
 });
 
+// New room code. Kicks anyone connected, so it takes two taps within 3 s.
+let newRoomArmed = null;
+$('new-room').addEventListener('click', () => {
+  const btn = $('new-room');
+  if (!newRoomArmed) {
+    const anyone = phone.p1 || phone.p2 || watchers > 0;
+    if (anyone) {
+      btn.textContent = 'tap again: kicks everyone';
+      newRoomArmed = setTimeout(() => { newRoomArmed = null; btn.textContent = 'new code'; }, 3000);
+      return;
+    }
+  }
+  clearTimeout(newRoomArmed);
+  newRoomArmed = null;
+  btn.textContent = 'new code';
+  net.send({ t: 'closeroom' });
+  sessionStorage.removeItem('inkfist-room');
+  phone.p1 = phone.p2 = false;
+  phoneBits.p1 = phoneBits.p2 = 0;
+  ready.p1 = ready.p2 = false;
+  watchers = 0;
+  $('code').textContent = '····';
+  $('qr').innerHTML = '';
+  updateLobby();
+  net.switchRoom('');
+});
+
 net.on('room', ({ room }) => {
   roomCode = room;
   sessionStorage.setItem('inkfist-room', room);
@@ -116,10 +143,12 @@ net.on('leave', ({ slot }) => {
   ready[slot] = false;
   updateLobby();
 });
+const padSeen = { p1: 0, p2: 0 };
 net.on('pad', ({ slot, msg }) => {
   if (msg.t === 'in') {
     phoneBits[slot] = msg.b | 0;
     latch[slot] |= msg.b | 0;
+    padSeen[slot] = performance.now();
   }
 });
 // If the display's own socket drops, forget phones until the server replays joins on reconnect.
@@ -196,6 +225,9 @@ function frame(now) {
 
   // Missing phone mid-match = pause. A slot with no input source at all can't be fought.
   const playing = match.phase !== 'lobby' && match.phase !== 'matchEnd';
+  // Phones resend their held state every 0.4 s. Silence for 1.5 s means the phone is gone or the link
+  // stalled, so let go of its buttons instead of leaving a fighter walking/blocking on stale input.
+  for (const s of SLOTS) if (phoneBits[s] && now - padSeen[s] > 1500) phoneBits[s] = 0;
   const missing = SLOTS.filter((s) => !slotUp(s));
   const wasPaused = match.paused;
   match.paused = playing && missing.length > 0;

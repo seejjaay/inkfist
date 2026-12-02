@@ -42,6 +42,11 @@ canvas#game { position: fixed; inset: 0; display: block; }
 .url { margin: 0.5vh 0; font-size: clamp(11px, 1.2vw, 20px); font-family: ui-monospace, Consolas, monospace; opacity: 0.85; white-space: nowrap; }
 .how { margin: 1vh 0 0; font-size: clamp(13px, 1.25vw, 20px); opacity: 0.6; line-height: 1.5; }
 
+.newroom {
+  font: inherit; font-size: clamp(11px, 1.05vw, 17px); margin-top: 0.4vh; padding: 1px 12px; cursor: pointer; color: var(--ink);
+  background: #fbf6e8; border: 2px solid var(--ink); border-radius: 6px 10px 7px 11px;
+}
+.newroom:hover { background: var(--ink); color: var(--paper); }
 .watch { margin: 0.8vh 0 0; font-size: clamp(11px, 1.05vw, 17px); opacity: 0.8; }
 .watch span { font-family: ui-monospace, Consolas, monospace; white-space: nowrap; }
 .watch button {

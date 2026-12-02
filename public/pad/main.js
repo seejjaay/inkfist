@@ -46,6 +46,7 @@ net.on('slot', ({ slot }) => {
   $('who').textContent = slot.toUpperCase();
   $('msg').textContent = '';
 });
+net.on('closed', () => setBlocked('Room closed', 'The monitor made a new room. Scan its new QR code.'));
 net.on('noroom', () => setBlocked('Room not found', 'Scan the QR code on the monitor again.'));
 net.on('full', () => setBlocked('Game is full', 'Both player slots are taken.'));
 net.on('display', ({ up }) => {

@@ -206,6 +206,23 @@ function onDisplay(ws, q) {
   ws.on('message', (data) => {
     let msg;
     try { msg = JSON.parse(data); } catch { return; }
+    if (msg.t === 'closeroom') {
+      // Monitor asked for a new code: release everyone in this room and forget it.
+      for (const s of SLOTS) {
+        const e = room.slots[s];
+        clearTimeout(e.timer);
+        e.id = null;
+        const p = e.ws;
+        e.ws = null;
+        if (p) { send(p, { t: 'closed' }); p.close(4004, 'room closed'); }
+      }
+      for (const w of room.watchers) { send(w, { t: 'closed' }); w.close(4004, 'room closed'); }
+      room.watchers.clear();
+      rooms.delete(code);
+      room.display = null;
+      ws.close(4001, 'room closed');
+      return;
+    }
     if (msg.t === 'snap' && msg.d) {
       if (!room.watchers.size) return;
       const out = JSON.stringify({ t: 'snap', d: msg.d });
@@ -292,7 +309,7 @@ setInterval(() => {
     ws.isAlive = false;
     ws.ping();
   }
-}, 5000);
+}, 2000); // a vanished client is noticed within 2-4 s (hosts' proxies don't always pass close frames on)
 wss.on('connection', (ws) => {
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
