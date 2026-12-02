@@ -1,0 +1,96 @@
+:root {
+  --paper: #efe7d4;
+  --ink: #1b1612;
+  --accent: #c9372c;
+  --font: "Segoe Print", "Bradley Hand", "Marker Felt", "Comic Sans MS", cursive;
+}
+body.p2 { --accent: #1d3f72; }
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden; background: var(--paper); color: var(--ink);
+  font-family: var(--font);
+  touch-action: none; overscroll-behavior: none;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+
+#pad {
+  position: fixed; inset: 0;
+  padding: max(10px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; gap: 6px 4vw;
+  background:
+    radial-gradient(circle at 50% 120%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 55%),
+    var(--paper);
+}
+body.connecting #pad, body.blocked #pad { filter: grayscale(1) blur(1px); opacity: 0.5; }
+
+header { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; height: 34px; }
+.who { font-size: 26px; font-weight: 700; color: var(--accent); min-width: 44px; -webkit-text-stroke: 1px var(--ink); }
+.hpwrap { flex: 1; height: 16px; border: 3px solid var(--ink); border-radius: 4px 8px 5px 9px; background: rgba(27,22,18,0.1); overflow: hidden; }
+.hp { height: 100%; width: 100%; background: var(--accent); transform-origin: left; transition: transform 0.15s; }
+.msg { font-size: 14px; opacity: 0.75; min-width: 28vw; text-align: right; }
+
+/* ---- stick ---- */
+.stick {
+  position: relative; align-self: center; justify-self: center;
+  width: min(44vh, 40vw); aspect-ratio: 1;
+}
+.ring {
+  position: absolute; inset: 0; border-radius: 50%;
+  border: 5px solid var(--ink); background: rgba(251,246,232,0.7);
+  box-shadow: 5px 5px 0 rgba(27,22,18,0.18);
+}
+.arr { position: absolute; font-style: normal; font-size: 18px; opacity: 0.35; transition: opacity 0.08s, color 0.08s; }
+.arr.u { top: 8%; left: 50%; transform: translateX(-50%); }
+.arr.d { bottom: 8%; left: 50%; transform: translateX(-50%); }
+.arr.l { left: 8%; top: 50%; transform: translateY(-50%); }
+.arr.r { right: 8%; top: 50%; transform: translateY(-50%); }
+.arr.on { opacity: 1; color: var(--accent); }
+.knob {
+  position: absolute; left: 50%; top: 50%; width: 38%; height: 38%; margin: -19% 0 0 -19%;
+  border-radius: 50%; background: var(--accent); border: 5px solid var(--ink);
+  box-shadow: 3px 3px 0 rgba(27,22,18,0.3); will-change: transform; pointer-events: none;
+}
+
+/* ---- buttons: diamond ---- */
+.btns {
+  position: relative; align-self: center; justify-self: center;
+  width: min(48vh, 42vw); aspect-ratio: 1;
+}
+.b {
+  position: absolute; width: 44%; aspect-ratio: 1; border-radius: 50%;
+  border: 5px solid var(--ink); background: #fbf6e8; color: var(--ink);
+  font: 700 clamp(11px, 2.7vh, 17px) var(--font); letter-spacing: 0.02em;
+  box-shadow: 4px 4px 0 rgba(27,22,18,0.25);
+  display: grid; place-items: center; padding: 0;
+  transition: transform 0.05s, box-shadow 0.05s, background 0.05s;
+  touch-action: none;
+}
+.b.on { transform: translate(3px, 3px); box-shadow: 1px 1px 0 rgba(27,22,18,0.25); background: var(--accent); color: var(--paper); }
+.b span { pointer-events: none; }
+/* four 40% circles on a diamond: centres sit ~42% apart, so no overlapping touch targets */
+.b { width: 40%; }
+.b.special { top: 0; left: 30%; }
+.b.punch   { top: 30%; right: 0; }
+.b.block   { top: 30%; left: 0; }
+.b.kick    { bottom: 0; left: 30%; }
+.b.special { border-style: dashed; }
+
+/* ---- covers ---- */
+.cover {
+  position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px;
+  background: rgba(239,231,212,0.94); z-index: 10;
+}
+.cover h2 { margin: 0 0 6px; font-size: 30px; }
+.cover p { margin: 0; opacity: 0.7; font-size: 17px; }
+.phone { font-size: 70px; display: inline-block; animation: tilt 1.6s ease-in-out infinite; }
+@keyframes tilt { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+
+#cover { display: none; }
+body.connecting #cover, body.blocked #cover { display: grid; }
+
+#rotate { display: none; }
+@media (orientation: portrait) { #rotate { display: grid; z-index: 20; } }
+
+body.lobby .msg { color: var(--accent); opacity: 1; font-weight: 700; animation: blink 1.4s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: 0.4; } }

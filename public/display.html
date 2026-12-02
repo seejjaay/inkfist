@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>INKFIST</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="display/display.css">
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <main id="lobby">
+    <header class="title">
+      <h1>INK<span>FIST</span></h1>
+      <p>two phones. one screen. one winner.</p>
+    </header>
+
+    <section class="join">
+      <div class="qr" id="qr" aria-label="Scan to join"></div>
+      <div class="code" id="code">····</div>
+      <p class="url" id="url">connecting…</p>
+      <p class="how">Scan with a phone camera, or open the address above.<br>Both phones must be on the same Wi-Fi.</p>
+    </section>
+
+    <section class="slots">
+      <div class="slot p1" id="slot-p1">
+        <b>P1</b><span class="state" id="state-p1">waiting for a phone…</span>
+      </div>
+      <div class="slot p2" id="slot-p2">
+        <b>P2</b><span class="state" id="state-p2">waiting for a phone…</span>
+      </div>
+    </section>
+
+    <p class="hint" id="hint">Press <b>PUNCH</b> on your phone when you're ready.</p>
+    <p class="kb">No phone handy? &nbsp; P1: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>F</kbd> punch <kbd>G</kbd> kick <kbd>H</kbd> block <kbd>J</kbd> special
+      &nbsp;·&nbsp; P2: arrows + <kbd>K</kbd> <kbd>L</kbd> <kbd>;</kbd> <kbd>'</kbd></p>
+  </main>
+
+  <script type="module" src="display/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,197 @@
+// Phone controller. Sends one byte (held-button bitmask) whenever it changes.
+// Multi-touch: stick and every button track their own pointers, so you can hold a
+// direction and mash attacks at the same time.
+
+import { connect } from '../shared/transport.js';
+import { BTN } from '../shared/protocol.js';
+
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const body = document.body;
+
+// Per-tab id so two tabs on one PC can test as two players; survives reloads.
+let id = sessionStorage.getItem('inkfist-id');
+if (!id) {
+  id = (crypto.randomUUID?.() || String(Math.random()).slice(2)) + '';
+  sessionStorage.setItem('inkfist-id', id);
+}
+if (params.get('id')) id = params.get('id');
+
+const net = connect({ role: 'pad', room: params.get('room') || '', id });
+
+let mask = 0;
+let lastSent = -1;
+
+function cover(title, text) {
+  $('cover-title').textContent = title;
+  $('cover-text').textContent = text;
+}
+function setBlocked(title, text) {
+  body.classList.remove('connecting');
+  body.classList.add('blocked');
+  cover(title, text);
+}
+
+// ---------- network events ----------
+
+net.on('open', () => { lastSent = -1; send(true); });
+net.on('close', () => {
+  if (body.classList.contains('blocked')) return;
+  body.classList.add('connecting');
+  cover('Reconnecting…', 'Hang on, trying again.');
+});
+net.on('slot', ({ slot }) => {
+  body.classList.remove('connecting', 'blocked', 'p1', 'p2');
+  body.classList.add(slot);
+  $('who').textContent = slot.toUpperCase();
+  $('msg').textContent = '';
+});
+net.on('noroom', () => setBlocked('Room not found', 'Scan the QR code on the monitor again.'));
+net.on('full', () => setBlocked('Game is full', 'Both player slots are taken.'));
+net.on('display', ({ up }) => {
+  if (!up) { body.classList.add('connecting'); cover('Monitor offline', 'Waiting for the screen to come back…'); }
+  else if (!body.classList.contains('blocked')) body.classList.remove('connecting');
+});
+net.on('hp', ({ hp, max }) => {
+  $('hp').style.transform = `scaleX(${Math.max(0, hp / max)})`;
+});
+net.on('buzz', ({ ms }) => navigator.vibrate?.(ms)); // Android only; iOS Safari ignores it
+net.on('status', ({ text, mode }) => {
+  $('msg').textContent = text || '';
+  body.classList.toggle('lobby', mode === 'lobby');
+});
+
+// ---------- input state ----------
+
+function send(force) {
+  if (!force && mask === lastSent) return;
+  if (net.send({ t: 'in', b: mask })) lastSent = mask;
+}
+function releaseAll() {
+  mask = 0;
+  stick.pointer = null;
+  setKnob(0, 0);
+  for (const b of buttons) { b.pointers.clear(); b.el.classList.remove('on'); }
+  paintArrows();
+  send();
+}
+
+// ---------- buttons ----------
+
+const buttons = [...document.querySelectorAll('.b')].map((el) => ({ el, bit: Number(el.dataset.bit), pointers: new Set() }));
+const BUTTON_BITS = buttons.reduce((m, b) => m | b.bit, 0);
+let fullscreenTried = false;
+
+function tryFullscreen() {
+  if (fullscreenTried) return;
+  fullscreenTried = true;
+  try {
+    document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })
+      .then(() => screen.orientation?.lock?.('landscape'))
+      .catch(() => {});
+  } catch { /* unsupported (iOS Safari) */ }
+}
+
+function rebuildButtons() {
+  let m = 0;
+  for (const b of buttons) {
+    const on = b.pointers.size > 0;
+    b.el.classList.toggle('on', on);
+    if (on) m |= b.bit;
+  }
+  mask = (mask & ~BUTTON_BITS) | m;
+  send();
+}
+
+for (const b of buttons) {
+  const down = (e) => {
+    e.preventDefault();
+    b.el.setPointerCapture?.(e.pointerId);
+    b.pointers.add(e.pointerId);
+    tryFullscreen();
+    rebuildButtons();
+  };
+  const up = (e) => {
+    b.pointers.delete(e.pointerId);
+    rebuildButtons();
+  };
+  b.el.addEventListener('pointerdown', down);
+  b.el.addEventListener('pointerup', up);
+  b.el.addEventListener('pointercancel', up);
+  b.el.addEventListener('lostpointercapture', up);
+}
+
+// ---------- stick (8-way, relative to its own centre) ----------
+
+const stickEl = $('stick');
+const knob = $('knob');
+const stick = { pointer: null };
+const arrows = { u: stickEl.querySelector('.u'), d: stickEl.querySelector('.d'), l: stickEl.querySelector('.l'), r: stickEl.querySelector('.r') };
+const DIR_BITS = BTN.UP | BTN.DOWN | BTN.LEFT | BTN.RIGHT;
+
+function setKnob(x, y) {
+  knob.style.transform = `translate(${x}px, ${y}px)`;
+}
+function paintArrows() {
+  arrows.u.classList.toggle('on', !!(mask & BTN.UP));
+  arrows.d.classList.toggle('on', !!(mask & BTN.DOWN));
+  arrows.l.classList.toggle('on', !!(mask & BTN.LEFT));
+  arrows.r.classList.toggle('on', !!(mask & BTN.RIGHT));
+}
+
+function stickMove(e) {
+  const r = stickEl.getBoundingClientRect();
+  const R = r.width / 2;
+  let dx = e.clientX - (r.left + R);
+  let dy = e.clientY - (r.top + R);
+  const dead = R * 0.28;
+  let m = 0;
+  if (dx < -dead) m |= BTN.LEFT;
+  else if (dx > dead) m |= BTN.RIGHT;
+  if (dy < -dead) m |= BTN.UP;
+  else if (dy > dead) m |= BTN.DOWN;
+  const len = Math.hypot(dx, dy);
+  const max = R * 0.55;
+  if (len > max) { dx = (dx / len) * max; dy = (dy / len) * max; }
+  setKnob(dx, dy);
+  mask = (mask & ~DIR_BITS) | m;
+  paintArrows();
+  send();
+}
+function stickEnd(e) {
+  if (stick.pointer !== e.pointerId) return;
+  stick.pointer = null;
+  setKnob(0, 0);
+  mask &= ~DIR_BITS;
+  paintArrows();
+  send();
+}
+
+stickEl.addEventListener('pointerdown', (e) => {
+  if (stick.pointer !== null) return;
+  e.preventDefault();
+  stick.pointer = e.pointerId;
+  stickEl.setPointerCapture?.(e.pointerId);
+  tryFullscreen();
+  stickMove(e);
+});
+stickEl.addEventListener('pointermove', (e) => { if (stick.pointer === e.pointerId) stickMove(e); });
+stickEl.addEventListener('pointerup', stickEnd);
+stickEl.addEventListener('pointercancel', stickEnd);
+stickEl.addEventListener('lostpointercapture', stickEnd);
+
+// ---------- hygiene ----------
+
+for (const type of ['contextmenu', 'gesturestart', 'gesturechange', 'dblclick']) {
+  addEventListener(type, (e) => e.preventDefault());
+}
+document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+addEventListener('blur', releaseAll);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) releaseAll();
+  else net.reconnectNow();
+});
+addEventListener('online', () => net.reconnectNow());
+
+// Re-assert the held state now and then so a dropped packet can't leave a button stuck on the display.
+setInterval(() => send(true), 400);

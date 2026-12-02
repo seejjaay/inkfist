@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#efe7d4">
+  <title>INKFIST pad</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="pad/pad.css">
+</head>
+<body class="connecting">
+  <div id="pad">
+    <header>
+      <div class="who" id="who">P?</div>
+      <div class="hpwrap" aria-label="Health"><div class="hp" id="hp"></div></div>
+      <div class="msg" id="msg">connecting…</div>
+    </header>
+
+    <div class="stick" id="stick" aria-label="Move">
+      <div class="ring"></div>
+      <i class="arr u">▲</i><i class="arr d">▼</i><i class="arr l">◀</i><i class="arr r">▶</i>
+      <div class="knob" id="knob"></div>
+    </div>
+
+    <div class="btns">
+      <button class="b special" data-bit="128" aria-label="Special"><span>SPECIAL</span></button>
+      <button class="b punch" data-bit="16" aria-label="Punch"><span>PUNCH</span></button>
+      <button class="b block" data-bit="64" aria-label="Block"><span>BLOCK</span></button>
+      <button class="b kick" data-bit="32" aria-label="Kick"><span>KICK</span></button>
+    </div>
+  </div>
+
+  <div id="cover" class="cover">
+    <div>
+      <h2 id="cover-title">Connecting…</h2>
+      <p id="cover-text">Hang on a second.</p>
+    </div>
+  </div>
+
+  <div id="rotate" class="cover">
+    <div>
+      <div class="phone">📱</div>
+      <h2>Turn your phone sideways</h2>
+    </div>
+  </div>
+
+  <script type="module" src="pad/main.js"></script>
+</body>
+</html>
