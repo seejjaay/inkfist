@@ -4,6 +4,7 @@ import { connect } from '../shared/transport.js';
 import { BTN, SLOTS } from '../shared/protocol.js';
 import { Match } from '../game/match.js';
 import { Renderer } from '../game/render.js';
+import { snapshot } from '../game/spectate.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -67,6 +68,22 @@ if (!token) {
 }
 const net = connect({ role: 'display', room: params.get('room') || savedRoom, token });
 let roomCode = '';
+let watchUrl = '';
+let watchers = 0;      // spectators currently connected; we only stream while this is > 0
+let pendingEv = [];    // events since the last snapshot, so spectators see hit splats too
+let lastSnap = 0;
+
+net.on('watchers', ({ n }) => { watchers = n; });
+
+$('copy-watch').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(watchUrl);
+    $('copy-watch').textContent = 'copied ✓';
+  } catch {
+    $('copy-watch').textContent = 'select the link and copy';
+  }
+  setTimeout(() => { $('copy-watch').textContent = 'copy link'; }, 1800);
+});
 
 net.on('room', ({ room }) => {
   roomCode = room;
@@ -78,9 +95,11 @@ net.on('room', ({ room }) => {
 async function loadQr(room) {
   try {
     const res = await fetch(`/api/join?room=${room}`);
-    const { url, svg } = await res.json();
+    const { url, svg, watchUrl: wu } = await res.json();
     $('qr').innerHTML = svg;
-    $('url').textContent = url.replace('http://', '');
+    $('url').textContent = url.replace(/^https?:\/\//, '');
+    watchUrl = wu;
+    $('watch-link').textContent = wu.replace(/^https?:\/\//, '');
   } catch {
     $('url').textContent = 'could not build join link';
   }
@@ -197,17 +216,30 @@ function frame(now) {
 
   syncPads();
 
+  const pausedMsg = match.paused ? `${missing.map((s) => s.toUpperCase()).join(' & ')} reconnecting…` : null;
+  if (watchers > 0) {
+    if (now - lastSnap >= 33) {
+      lastSnap = now;
+      net.send({ t: 'snap', d: snapshot(match, { ev: pendingEv, rd: [ready.p1, ready.p2], pm: pausedMsg }) });
+      pendingEv = [];
+    }
+  } else if (pendingEv.length) {
+    pendingEv = [];
+  }
+
   renderer.draw(match, {
     debug,
     hud: match.phase !== 'lobby',
     ready: [ready.p1, ready.p2],
-    pausedMsg: match.paused ? `${missing.map((s) => s.toUpperCase()).join(' & ')} reconnecting…` : null,
+    pausedMsg,
+    watchers,
   });
   requestAnimationFrame(frame);
 }
 
 function handleEvent(ev) {
   renderer.onEvent(ev, match);
+  if (watchers > 0) pendingEv.push(ev);
   if (ev.type === 'hit') {
     toPad(SLOTS[ev.slot], { t: 'buzz', ms: ev.ko ? 400 : ev.heavy ? 160 : 55 });
     toPad(SLOTS[ev.by], { t: 'buzz', ms: 18 });

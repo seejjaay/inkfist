@@ -474,6 +474,10 @@ export class Renderer {
       c.life--;
     }
 
+    if (opts.watchers) {
+      this.text(`👁 ${opts.watchers} watching`, w - 28 * u, h - 30 * u, 26, INK, { align: 'right', sw: 5 });
+    }
+
     this.drawBanner(match, opts);
   }
 

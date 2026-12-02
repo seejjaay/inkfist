@@ -17,6 +17,10 @@ Windows will ask to let Node through the firewall the first time. Allow **Privat
 
 No phone handy? Keyboard works too. P1: `WASD` + `F` punch, `G` kick, `H` block, `J` special. P2: arrows + `K` `L` `;` `'`. `Esc` returns to the lobby. Add `?debug` to the display URL to draw hurt/hit boxes.
 
+## Spectating
+
+The lobby shows a spectator link (`/watch.html?room=XXXX`) with a copy button. Anyone who opens it sees the live fight, view-only, drawn with the same renderer. The monitor only streams (about 30 snapshots/s, under 1 KB each) while someone is watching, up to 50 spectators per room. Keep the monitor tab in the foreground, because browsers pause background tabs and the stream pauses with them.
+
 ## Moves
 
 | Input | Move | Level |

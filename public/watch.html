@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#efe7d4">
+  <title>INKFIST: watching</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root { --paper: #efe7d4; --ink: #1b1612; --red: #c9372c; --font: "Segoe Print", "Bradley Hand", "Marker Felt", "Comic Sans MS", cursive; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: var(--paper); color: var(--ink); font-family: var(--font); }
+    canvas { position: fixed; inset: 0; display: block; }
+    .badge {
+      position: fixed; left: max(14px, env(safe-area-inset-left)); bottom: max(12px, env(safe-area-inset-bottom));
+      display: flex; align-items: center; gap: 8px; padding: 4px 12px; font-size: 15px;
+      background: rgba(251,246,232,0.9); border: 3px solid var(--ink); border-radius: 6px 12px 8px 13px;
+    }
+    .dot { width: 11px; height: 11px; border-radius: 50%; background: #999; }
+    .live .dot { background: var(--red); animation: blink 1.3s ease-in-out infinite; }
+    @keyframes blink { 50% { opacity: 0.25; } }
+    .note {
+      position: fixed; inset: 0; display: none; place-items: center; text-align: center; padding: 24px;
+      background: rgba(239,231,212,0.78); pointer-events: none;
+    }
+    .note.show { display: grid; }
+    .note h2 { margin: 0 0 6px; font-size: clamp(26px, 5vw, 56px); }
+    .note p { margin: 0; opacity: 0.7; font-size: clamp(15px, 2vw, 24px); }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div class="badge" id="badge"><span class="dot"></span><span id="badge-text">connecting…</span></div>
+  <div class="note show" id="note"><div><h2 id="note-title">Connecting…</h2><p id="note-text"></p></div></div>
+  <script type="module" src="watch/main.js"></script>
+</body>
+</html>

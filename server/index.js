@@ -14,6 +14,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const SLOT_RESERVE_MS = 60_000; // a dropped phone keeps its slot this long
 const MAX_ROOMS = 200;
+const MAX_WATCHERS = 50; // per room
 const SLOTS = ['p1', 'p2'];
 
 const MIME = {
@@ -99,7 +100,7 @@ const server = http.createServer(async (req, res) => {
       color: { dark: '#1b1612', light: '#00000000' },
     });
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify({ url: joinUrl, svg }));
+    res.end(JSON.stringify({ url: joinUrl, svg, watchUrl: `${publicBase(req)}/watch.html?room=${room}` }));
     return;
   }
   serveStatic(req, res, url.pathname);
@@ -122,7 +123,11 @@ function newRoomCode() {
 function getRoom(code, create) {
   let room = rooms.get(code);
   if (!room && create) {
-    room = { display: null, slots: Object.fromEntries(SLOTS.map((s) => [s, { ws: null, id: null, timer: null }])) };
+    room = {
+      display: null,
+      watchers: new Set(),
+      slots: Object.fromEntries(SLOTS.map((s) => [s, { ws: null, id: null, timer: null }])),
+    };
     rooms.set(code, room);
   }
   return room;
@@ -137,8 +142,37 @@ wss.on('connection', (ws, req) => {
   const role = q.get('role');
   if (role === 'display') onDisplay(ws, q);
   else if (role === 'pad') onPad(ws, q);
+  else if (role === 'watch') onWatch(ws, q);
   else ws.close(1008, 'bad role');
 });
+
+/** Spectators: view-only. The display streams snapshots, the relay fans them out. */
+function onWatch(ws, q) {
+  let code = (q.get('room') || '').toUpperCase();
+  if (!code) {
+    const live = [...rooms.entries()].filter(([, r]) => r.display);
+    if (live.length === 1) code = live[0][0];
+  }
+  const room = rooms.get(code);
+  if (!room) {
+    send(ws, { t: 'noroom' });
+    ws.close(4004, 'no room');
+    return;
+  }
+  if (room.watchers.size >= MAX_WATCHERS) {
+    send(ws, { t: 'full' });
+    ws.close(4003, 'full');
+    return;
+  }
+  room.watchers.add(ws);
+  send(ws, { t: 'watching', room: code, up: !!room.display });
+  send(room.display, { t: 'watchers', n: room.watchers.size });
+  ws.on('message', () => {}); // view-only: anything a spectator sends is ignored
+  ws.on('close', () => {
+    room.watchers.delete(ws);
+    send(room.display, { t: 'watchers', n: room.watchers.size });
+  });
+}
 
 function onDisplay(ws, q) {
   // A display may only (re)claim a room it created: the token is a secret kept in its sessionStorage.
@@ -160,16 +194,27 @@ function onDisplay(ws, q) {
   if (room.display && room.display !== ws) room.display.close(4000, 'replaced');
   room.display = ws;
   send(ws, { t: 'room', room: code });
+  send(ws, { t: 'watchers', n: room.watchers.size });
   for (const s of SLOTS) {
     if (room.slots[s].ws) {
       send(ws, { t: 'join', slot: s });
       send(room.slots[s].ws, { t: 'display', up: true });
     }
   }
+  for (const w of room.watchers) send(w, { t: 'display', up: true });
 
   ws.on('message', (data) => {
     let msg;
     try { msg = JSON.parse(data); } catch { return; }
+    if (msg.t === 'snap' && msg.d) {
+      if (!room.watchers.size) return;
+      const out = JSON.stringify({ t: 'snap', d: msg.d });
+      for (const w of room.watchers) {
+        // Slow spectators just miss frames instead of building a backlog.
+        if (w.readyState === 1 && w.bufferedAmount < 64 * 1024) w.send(out);
+      }
+      return;
+    }
     if (msg.t !== 'to' || !msg.msg) return;
     const targets = msg.slot === 'all' ? SLOTS : [msg.slot];
     for (const s of targets) send(room.slots[s]?.ws, msg.msg);
@@ -179,9 +224,10 @@ function onDisplay(ws, q) {
     if (room.display !== ws) return;
     room.display = null;
     for (const s of SLOTS) send(room.slots[s].ws, { t: 'display', up: false });
+    for (const w of room.watchers) send(w, { t: 'display', up: false });
     // Drop the room once nobody is left in it.
     setTimeout(() => {
-      if (!room.display && SLOTS.every((s) => !room.slots[s].ws)) rooms.delete(code);
+      if (!room.display && !room.watchers.size && SLOTS.every((s) => !room.slots[s].ws)) rooms.delete(code);
     }, SLOT_RESERVE_MS);
   });
 }
