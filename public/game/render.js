@@ -507,6 +507,33 @@ export class Renderer {
       }
     }
 
+    // special-move meter: drains on use, refills over the cooldown, pulses when ready
+    for (let i = 0; i < 2; i++) {
+      const f = match.fighters[i];
+      const left = i === 0;
+      const mw = 270 * u;
+      const mh = 16 * u;
+      const x0 = left ? w / 2 - gap - barW : w / 2 + gap;
+      const mx = left ? x0 : x0 + barW - mw;
+      const my = top + barH + 54 * u;
+      const ready = f.cooldown <= 0;
+      const frac = f.cooldownMax > 0 ? 1 - f.cooldown / f.cooldownMax : 1;
+      ctx.fillStyle = 'rgba(27,22,18,0.12)';
+      ctx.fillRect(mx, my, mw, mh);
+      const fw = mw * frac;
+      ctx.fillStyle = ready ? SLOT[i].ink : 'rgba(27,22,18,0.42)';
+      ctx.fillRect(left ? mx : mx + mw - fw, my, fw, mh);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3 * u;
+      ctx.strokeRect(mx, my, mw, mh);
+      if (ready && match.phase === 'fight' && this.t % 60 < 30) {
+        ctx.strokeStyle = SLOT[i].ink;
+        ctx.lineWidth = 2 * u;
+        ctx.strokeRect(mx - 4 * u, my - 4 * u, mw + 8 * u, mh + 8 * u);
+      }
+      this.text(ready ? 'SPECIAL ★' : `${(f.cooldown / 60).toFixed(1)}s`, left ? mx + mw + 14 * u : mx - 14 * u, my + mh / 2 + 1 * u, 22, ready ? SLOT[i].ink : '#7a6a55', { align: left ? 'left' : 'right', sw: 5 });
+    }
+
     // timer
     const secs = match.phase === 'intro' ? 60 : match.seconds;
     ctx.beginPath();

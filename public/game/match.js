@@ -168,6 +168,8 @@ export class Match {
         this.projectiles.push({ owner: i, x: j.x, y: j.y, vx: f.facing * sp.vx, life: sp.life, r: sp.r, spec: sp });
       }
       f.spawns.length = 0;
+      if (f.cdStarted) { this.events.push({ type: 'special', slot: i, frames: f.cooldownMax }); f.cdStarted = false; }
+      if (f.denied) { this.events.push({ type: 'denied', slot: i }); f.denied = false; }
     });
   }
 

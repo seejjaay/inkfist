@@ -11,10 +11,10 @@ const params = new URLSearchParams(location.search);
 const body = document.body;
 
 // Per-tab id so two tabs on one PC can test as two players; survives reloads.
-let id = sessionStorage.getItem('inkfist-id');
+let id = sessionStorage.getItem('kentte-id');
 if (!id) {
   id = (crypto.randomUUID?.() || String(Math.random()).slice(2)) + '';
-  sessionStorage.setItem('inkfist-id', id);
+  sessionStorage.setItem('kentte-id', id);
 }
 if (params.get('id')) id = params.get('id');
 
@@ -80,6 +80,40 @@ net.on('hp', ({ hp, max }) => {
   $('hp').style.transform = `scaleX(${Math.max(0, hp / max)})`;
 });
 net.on('buzz', ({ ms }) => navigator.vibrate?.(ms)); // Android only; iOS Safari ignores it
+
+// ---------- special cooldown ----------
+
+const specialBtn = document.querySelector('.b.special');
+const cdFill = $('cdfill');
+let cdTimer = null;
+function clearCooldown() {
+  clearTimeout(cdTimer);
+  specialBtn.classList.remove('cooling');
+  cdFill.style.transition = 'none';
+  cdFill.style.transform = 'scaleY(0)';
+}
+net.on('cd', ({ ms }) => {
+  clearCooldown();
+  if (!ms) return;
+  specialBtn.classList.add('cooling');
+  cdFill.style.transform = 'scaleY(1)';
+  void cdFill.offsetWidth; // restart the transition from full
+  cdFill.style.transition = `transform ${ms}ms linear`;
+  cdFill.style.transform = 'scaleY(0)';
+  cdTimer = setTimeout(() => {
+    specialBtn.classList.remove('cooling');
+    specialBtn.classList.remove('ready-pulse');
+    void specialBtn.offsetWidth;
+    specialBtn.classList.add('ready-pulse');
+    navigator.vibrate?.(15);
+  }, ms);
+});
+net.on('deny', () => {
+  specialBtn.classList.remove('deny');
+  void specialBtn.offsetWidth;
+  specialBtn.classList.add('deny');
+  navigator.vibrate?.([18, 40, 18]);
+});
 net.on('status', ({ text, mode }) => {
   $('msg').textContent = text || '';
   body.classList.toggle('lobby', mode === 'lobby');

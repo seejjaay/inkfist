@@ -184,3 +184,86 @@ test('Ox is slower to act but out-trades with damage; Crane is faster', () => {
   assert.ok(startup('crane', 'flick') < startup('ronin', 'jab') && startup('ronin', 'jab') < startup('ox', 'hook'));
   assert.ok(CHARACTERS.ox.moves.haymaker.damage > CHARACTERS.ronin.moves.special.damage);
 });
+
+// ---------- special-move cooldown ----------
+
+test('a special starts a cooldown; pressing early is refused and reported; it works again after', () => {
+  const m = setup('ronin', 'ronin', 500);
+  const cd = CHARACTERS.ronin.moves.special.cooldown;
+  assert.equal(cd, 240);
+  let ev = run(m, 1, S);
+  assert.equal(m.fighters[0].moveName, 'special');
+  assert.ok(ev.some((e) => e.type === 'special' && e.slot === 0 && e.frames === cd), 'start event carries the cooldown length');
+  assert.equal(m.fighters[0].cooldown, cd);
+
+  run(m, 70); // the move is long over
+  assert.equal(m.fighters[0].state, 'ground');
+  ev = run(m, 1, S);
+  assert.equal(m.fighters[0].state, 'ground', 'refused while cooling down');
+  assert.ok(ev.some((e) => e.type === 'denied' && e.slot === 0), 'denied event fired for the phone');
+
+  run(m, m.fighters[0].cooldown - 1);
+  assert.equal(m.fighters[0].cooldown, 1, 'one frame left');
+  run(m, 1);
+  assert.equal(m.fighters[0].cooldown, 0);
+  run(m, 1, S);
+  assert.equal(m.fighters[0].state, 'attack', 'available again');
+});
+
+test('all of a fighter\'s specials share one cooldown; normals are unaffected', () => {
+  const m = setup('ronin', 'ronin', 500);
+  run(m, 1, S);
+  run(m, 70);
+  run(m, 1, RIGHT | S);
+  assert.equal(m.fighters[0].state, 'ground', 'forward+special blocked by the shared cooldown');
+  run(m, 3);
+  run(m, 1, DOWN | S);
+  run(m, 2);
+  assert.notEqual(m.fighters[0].moveName === 'rising' && m.fighters[0].state === 'attack', true, 'down+special blocked too');
+  run(m, 10);
+  run(m, 1, P);
+  assert.equal(m.fighters[0].moveName, 'jab', 'a jab still works mid-cooldown');
+});
+
+test('a special pressed just before the cooldown ends still fires (input buffer)', () => {
+  const m = setup('ronin', 'ronin', 500);
+  m.fighters[0].cooldown = 3;
+  run(m, 1, S);
+  assert.equal(m.fighters[0].state, 'ground');
+  run(m, 3);
+  assert.equal(m.fighters[0].state, 'attack', 'buffered press fired once ready');
+});
+
+test('cooldown does not tick during hit-stop, and resets between rounds', () => {
+  const m = setup('ronin', 'ronin', 80);
+  run(m, 1, S);
+  const before = m.fighters[0].cooldown;
+  m.hitstop = 5;
+  run(m, 5);
+  assert.equal(m.fighters[0].cooldown, before, 'frozen during hit-stop');
+  m.timer = 1;
+  m.step([0, 0]);
+  while (m.phase !== 'fight') m.step([0, 0]);
+  assert.equal(m.fighters[0].cooldown, 0, 'fresh round, special ready');
+});
+
+test('heavier specials cool down longer; darts are quick', () => {
+  assert.ok(CHARACTERS.ox.moves.hug.cooldown > CHARACTERS.ox.moves.haymaker.cooldown);
+  assert.ok(CHARACTERS.crane.moves.dart.cooldown < CHARACTERS.crane.moves.spin.cooldown);
+  for (const id of ROSTER_IDS) {
+    for (const [input, name] of Object.entries(CHARACTERS[id].inputs)) {
+      const isSpecialInput = /S$/.test(input);
+      assert.equal(!!CHARACTERS[id].moves[name].cooldown, isSpecialInput, `${id}.${input} (${name}): special moves, and only those, have a cooldown`);
+    }
+  }
+});
+
+test('spectator snapshots carry the cooldown', async () => {
+  const { snapshot, Spectator } = await import('../public/game/spectate.js');
+  const m = setup('crane', 'ronin', 500);
+  run(m, 1, DOWN | S);
+  const spec = new Spectator();
+  spec.apply(JSON.parse(JSON.stringify(snapshot(m))), 0);
+  assert.equal(spec.match.fighters[0].cooldownMax, CHARACTERS.crane.moves.dart.cooldown);
+  assert.equal(spec.match.fighters[0].cooldown, m.fighters[0].cooldown);
+});

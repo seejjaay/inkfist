@@ -65,11 +65,11 @@ const slotUp = (slot) => phone[slot] || kbUsed[slot];
 
 // ---------- network ----------
 
-const savedRoom = sessionStorage.getItem('inkfist-room') || '';
-let token = sessionStorage.getItem('inkfist-token');
+const savedRoom = sessionStorage.getItem('kentte-room') || '';
+let token = sessionStorage.getItem('kentte-token');
 if (!token) {
   token = crypto.randomUUID?.() || String(Math.random()).slice(2) + Date.now();
-  sessionStorage.setItem('inkfist-token', token);
+  sessionStorage.setItem('kentte-token', token);
 }
 const net = connect({ role: 'display', room: params.get('room') || savedRoom, token });
 let roomCode = '';
@@ -106,7 +106,7 @@ $('new-room').addEventListener('click', () => {
   newRoomArmed = null;
   btn.textContent = 'new code';
   net.send({ t: 'closeroom' });
-  sessionStorage.removeItem('inkfist-room');
+  sessionStorage.removeItem('kentte-room');
   phone.p1 = phone.p2 = false;
   phoneBits.p1 = phoneBits.p2 = 0;
   ready.p1 = ready.p2 = false;
@@ -119,7 +119,7 @@ $('new-room').addEventListener('click', () => {
 
 net.on('room', ({ room }) => {
   roomCode = room;
-  sessionStorage.setItem('inkfist-room', room);
+  sessionStorage.setItem('kentte-room', room);
   $('code').textContent = room;
   loadQr(room);
 });
@@ -297,6 +297,10 @@ function handleEvent(ev) {
     toPad(SLOTS[ev.by], { t: 'buzz', ms: 18 });
   } else if (ev.type === 'block') {
     toPad(SLOTS[ev.slot], { t: 'buzz', ms: 25 });
+  } else if (ev.type === 'special') {
+    toPad(SLOTS[ev.slot], { t: 'cd', ms: Math.round((ev.frames / 60) * 1000) });
+  } else if (ev.type === 'denied') {
+    toPad(SLOTS[ev.slot], { t: 'deny' });
   } else if (ev.type === 'matchEnd') {
     for (const s of SLOTS) if (phone[s]) pushStatus(s);
   }
@@ -315,6 +319,7 @@ function syncPads() {
   }
   if (match.phase !== sent.phase) {
     sent.phase = match.phase;
+    if (match.phase === 'intro') for (const s of SLOTS) toPad(s, { t: 'cd', ms: 0 }); // new round: specials ready
     if (match.phase === 'intro') SLOTS.forEach((s, i) => toPad(s, { t: 'hp', hp: match.fighters[i].hp, max: match.fighters[i].char.stats.hp }));
   }
 }
@@ -323,4 +328,4 @@ updateLobby();
 requestAnimationFrame(frame);
 
 // Handy for poking at the sim from the console while tuning.
-window.inkfist = { match, renderer, phoneBits, phone, ready };
+window.kentte = { match, renderer, phoneBits, phone, ready };

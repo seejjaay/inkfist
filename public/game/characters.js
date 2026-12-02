@@ -343,7 +343,11 @@ const crane = {
   },
 };
 
-const build = (raw) => Object.fromEntries(Object.entries(raw).map(([name, m]) => [name, defineMove(name, m)]));
+/** `cooldowns` (seconds) marks which moves are specials. Using one starts a cooldown shared by all of a fighter's specials. */
+const build = (raw, cooldowns = {}) =>
+  Object.fromEntries(
+    Object.entries(raw).map(([name, m]) => [name, defineMove(name, cooldowns[name] ? { ...m, cooldown: Math.round(cooldowns[name] * 60) } : m)]),
+  );
 
 /** Per-character data. `stats` drive the sim, `look` drives the renderer. */
 export const CHARACTERS = {
@@ -352,21 +356,21 @@ export const CHARACTERS = {
     stats: { hp: 100, walkF: 4.2, walkB: 3.4, jumpV: 17, jumpVx: 4.6, push: 26, body: 22 },
     look: { scale: 1, legScale: 1, thick: 1, gear: 'band' },
     inputs: { P: 'jab', K: 'kick', S: 'special', fS: 'rush', dP: 'crouchJab', dK: 'sweep', dS: 'rising', aP: 'jumpKick', aK: 'jumpKick' },
-    moves: build(ronin),
+    moves: build(ronin, { special: 4, rush: 3.5, rising: 3.5 }),
   },
   ox: {
     id: 'ox',
     stats: { hp: 120, walkF: 3.0, walkB: 2.4, jumpV: 15.5, jumpVx: 3.3, push: 31, body: 29 },
     look: { scale: 1.12, legScale: 0.92, thick: 1.55, gear: 'horns' },
     inputs: { P: 'hook', K: 'stomp', S: 'haymaker', fS: 'hug', dP: 'gut', dK: 'shin', dS: 'quake', aP: 'splash', aK: 'splash' },
-    moves: build(ox),
+    moves: build(ox, { haymaker: 5, hug: 6, quake: 4.5 }),
   },
   crane: {
     id: 'crane',
     stats: { hp: 90, walkF: 5.3, walkB: 4.5, jumpV: 18.5, jumpVx: 5.6, push: 23, body: 19 },
     look: { scale: 0.96, legScale: 1.16, thick: 0.8, gear: 'crest' },
     inputs: { P: 'flick', K: 'whip', S: 'spin', fS: 'lunge', dP: 'lowFlick', dK: 'heel', dS: 'dart', aP: 'dive', aK: 'dive' },
-    moves: build(crane),
+    moves: build(crane, { spin: 4.5, lunge: 4, dart: 2.5 }),
   },
 };
 

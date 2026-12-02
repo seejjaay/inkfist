@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: inkfist
+    name: kentte
     runtime: docker
     plan: free            # free tier sleeps after ~15 min idle (first load then takes ~30s); use "starter" to stay awake
     healthCheckPath: /healthz

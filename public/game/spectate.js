@@ -31,6 +31,8 @@ export function snapshot(match, extra = {}) {
       ch: ROSTER_IDS.indexOf(f.char.id),
       st: f.state,
       hp: f.hp,
+      cd: f.cooldown,
+      cm: f.cooldownMax,
       inv: f.inv > 0 ? 1 : 0,
       vic: f.victory ? 1 : 0,
       p: [f.pose.lean, ...f.pose.aF, ...f.pose.aB, ...f.pose.lF, ...f.pose.lB].map(r3),
@@ -73,6 +75,8 @@ export class Spectator {
       const f = m.fighters[i];
       f.state = fs.st;
       f.hp = fs.hp;
+      f.cooldown = fs.cd;
+      f.cooldownMax = fs.cm;
       f.inv = fs.inv;
       f.victory = !!fs.vic;
       f.facing = fs.fc;

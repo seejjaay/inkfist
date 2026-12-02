@@ -1,4 +1,4 @@
-# INKFIST
+# KENTTE
 
 Stick-figure 1v1 fighter. One monitor shows the fight, two phones are the controllers.
 
@@ -39,6 +39,8 @@ Move inputs are direction + button: standing, **down**, **forward**, and in the 
 | Special | Uppercut (launcher) | Haymaker (22 dmg, launcher) | Spin kick (3 hits, last launches) |
 | Forward + Special | Shoulder rush | **Bear hug** (command grab) | Lunge kick (long dash) |
 | Down + Special | Rising kick (anti-air) | Quake stomp (wide low) | **Feather dart** (projectile) |
+
+**Special cooldown:** every special (the three Special-button moves) starts a cooldown shared by that fighter's specials, so you can't spam them. Heavy specials recharge longer: Ronin 3.5-4 s, Ox 4.5-6 s (bear hug is the longest), Crane 2.5-4.5 s (darts are the quickest). The meter under each health bar shows the recharge, the phone's SPECIAL button fills up as it recharges, and pressing it early buzzes and shakes it. A special pressed up to 5 frames early still fires when it's ready, and every round starts with specials ready.
 
 Block stops high and mid when standing; Down + Block stops low only. A grab ignores block but whiffs on airborne targets. Darts are stopped by a standing block and fly past fighters who are down or launched.
 

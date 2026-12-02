@@ -33,6 +33,8 @@ export class Fighter {
       landLag: 0, airUsed: false, inv: 0, downT: 0,
       prev: 0, buf: [], hitsTaken: 0, walkPhase: 0, t: 0, victory: false,
       spawns: [], // projectiles this fighter launched this frame; the match collects them
+      cooldown: 0, cooldownMax: 0, // special-move cooldown, in frames
+      cdStarted: false, denied: false, // one-frame flags the match turns into events
     });
     this.pose = pose('idle');
     this.refresh(true);
@@ -69,6 +71,7 @@ export class Fighter {
     if (!this.buf.length) return null;
     let bit = 0;
     for (const b of [BTN.S, BTN.K, BTN.P]) {
+      if (b === BTN.S && this.cooldown > 0) continue; // a buffered press still fires if the cooldown ends within the buffer window
       if (this.buf.some((e) => e.bit === b)) { bit = b; break; }
     }
     const name = pickMove(this.char, bit, { air, crouching: this.crouching, fwd });
@@ -85,6 +88,10 @@ export class Fighter {
     this.hitsDone = 0;
     this.crouching = !!m.crouch;
     this.blocking = false;
+    if (m.cooldown) {
+      this.cooldown = this.cooldownMax = m.cooldown;
+      this.cdStarted = true;
+    }
     if (m.air) {
       this.airUsed = true;
       if (m.airBoost) {
@@ -115,11 +122,13 @@ export class Fighter {
     for (const b of this.buf) b.age++;
     this.buf = this.buf.filter((b) => b.age <= CFG.BUFFER);
     for (const bit of [BTN.P, BTN.K, BTN.S]) if (pressed & bit) this.buf.push({ bit, age: 0 });
+    if ((pressed & BTN.S) && this.cooldown > 0) this.denied = true; // tell the phone it isn't ready
     if (frozen) return;
 
     const st = this.char.stats;
     this.t++;
     if (this.inv > 0) this.inv--;
+    if (this.cooldown > 0) this.cooldown--;
     const up = !!(bits & BTN.UP);
     const down = !!(bits & BTN.DOWN);
     const blockHeld = !!(bits & BTN.B);

@@ -68,4 +68,4 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.inkfistWatch = { spec, renderer };
+window.kentteWatch = { spec, renderer };

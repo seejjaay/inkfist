@@ -318,7 +318,7 @@ wss.on('connection', (ws) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`\n  INKFIST is running\n`);
+  console.log(`\n  KENTTE is running\n`);
   console.log(`  Monitor:  http://localhost:${PORT}/`);
   console.log(`  Phones:   http://${lanIp}:${PORT}/pad   (or scan the QR on the monitor)`);
   const others = lanAddresses().map((a) => a.address).filter((a) => a !== lanIp);
