@@ -4,6 +4,7 @@
 
 import { Match } from './match.js';
 import { lerpPose, solve } from './stick.js';
+import { characterAt, ROSTER_IDS } from './characters.js';
 
 const r1 = (n) => Math.round(n * 10) / 10;
 const r3 = (n) => Math.round(n * 1000) / 1000;
@@ -27,12 +28,14 @@ export function snapshot(match, extra = {}) {
       x: r1(f.x),
       y: r1(f.y),
       fc: f.facing,
+      ch: ROSTER_IDS.indexOf(f.char.id),
       st: f.state,
       hp: f.hp,
       inv: f.inv > 0 ? 1 : 0,
       vic: f.victory ? 1 : 0,
       p: [f.pose.lean, ...f.pose.aF, ...f.pose.aB, ...f.pose.lF, ...f.pose.lB].map(r3),
     })),
+    pj: match.projectiles.map((p) => [r1(p.x), r1(p.y), p.owner, p.r, Math.sign(p.vx)]),
     ev: (extra.ev || []).map((e) => ({ ...e, x: e.x && r1(e.x), y: e.y && r1(e.y) })),
     rd: extra.rd || [false, false],
     pm: extra.pm || null,
@@ -73,6 +76,7 @@ export class Spectator {
       f.inv = fs.inv;
       f.victory = !!fs.vic;
       f.facing = fs.fc;
+      f.char = characterAt(fs.ch);
       const first = !this.targets[i];
       this.targets[i] = { x: fs.x, y: fs.y, pose: toPose(fs.p) };
       if (first) {
@@ -81,6 +85,7 @@ export class Spectator {
         f.pose = this.targets[i].pose;
       }
     });
+    m.projectiles = (s.pj || []).map(([x, y, owner, r, dir]) => ({ x, y, owner, r, vx: dir }));
     this.got = true;
     return s.ev;
   }
@@ -97,7 +102,7 @@ export class Spectator {
       f.x += (t.x - f.x) * k;
       f.y += (t.y - f.y) * k;
       f.pose = lerpPose(f.pose, t.pose, k);
-      f.joints = solve(f.pose, f.x, f.y, f.facing);
+      f.joints = solve(f.pose, f.x, f.y, f.facing, f.char.look);
     });
   }
 }

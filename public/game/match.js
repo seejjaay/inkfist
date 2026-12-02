@@ -4,6 +4,7 @@
 // step() clears and refills `events`; the display reads them right after each step.
 
 import { Fighter, CFG } from './fighter.js';
+import { characterAt, ROSTER_IDS } from './characters.js';
 
 export const ROUND_FRAMES = 60 * 60;
 export const INTRO_FRAMES = 110;
@@ -11,10 +12,13 @@ export const ROUND_END_FRAMES = 170;
 export const WINS_NEEDED = 2;
 
 const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+const GRABBABLE = ['ground', 'blockstun', 'hitstun', 'attack'];
 
 export class Match {
   constructor() {
-    this.fighters = [new Fighter('p1'), new Fighter('p2')];
+    this.picks = [0, 0]; // roster index per player, applied when a round is set up
+    this.fighters = [new Fighter('p1', characterAt(0)), new Fighter('p2', characterAt(0))];
+    this.projectiles = [];
     this.events = [];
     this.phase = 'lobby';
     this.phaseFrame = 0;
@@ -27,6 +31,13 @@ export class Match {
     this.matchWinner = null;
     this.koSlow = false;
     this.resetFighters();
+  }
+
+  /** Choose a fighter. In the lobby the preview updates at once; otherwise it applies to the next match. */
+  setPick(i, index) {
+    const n = ROSTER_IDS.length;
+    this.picks[i] = ((index % n) + n) % n;
+    if (this.phase === 'lobby') this.resetFighters();
   }
 
   /** Begin a fresh best-of-3 (also used for rematch). */
@@ -43,16 +54,19 @@ export class Match {
     this.matchWinner = null;
     this.wins = [0, 0];
     this.hitstop = 0;
+    this.projectiles = [];
     this.resetFighters();
   }
 
   resetFighters() {
+    this.fighters.forEach((f, i) => { f.char = characterAt(this.picks[i]); });
     this.fighters[0].reset(-140, 1);
     this.fighters[1].reset(140, -1);
   }
 
   startRound() {
     this.resetFighters();
+    this.projectiles = [];
     this.phase = 'intro';
     this.phaseFrame = 0;
     this.timer = ROUND_FRAMES;
@@ -84,10 +98,15 @@ export class Match {
     const [a, b] = this.fighters;
     a.update(bits[0], b, frozen);
     b.update(bits[1], a, frozen);
+    this.collectSpawns();
     if (frozen) return;
 
     this.resolvePush();
-    if (live) this.resolveHits();
+    if (live) {
+      for (const p of this.projectiles) { p.x += p.vx; p.life--; }
+      this.resolveHits();
+      this.projectiles = this.projectiles.filter((p) => !p.dead && p.life > 0 && Math.abs(p.x) < CFG.STAGE_HALF + 300);
+    }
 
     switch (this.phase) {
       case 'intro':
@@ -127,6 +146,7 @@ export class Match {
     this.phase = 'roundEnd';
     this.phaseFrame = 0;
     this.koSlow = reason === 'ko';
+    this.projectiles = [];
     if (a.hp === b.hp) {
       this.roundWinner = null;
       this.wins[0]++;
@@ -140,10 +160,21 @@ export class Match {
     this.events.push({ type: 'roundEnd', reason, winner: this.roundWinner });
   }
 
+  /** Projectiles a fighter launched this frame become match-owned objects. */
+  collectSpawns() {
+    this.fighters.forEach((f, i) => {
+      for (const sp of f.spawns) {
+        const j = f.joints[sp.joint];
+        this.projectiles.push({ owner: i, x: j.x, y: j.y, vx: f.facing * sp.vx, life: sp.life, r: sp.r, spec: sp });
+      }
+      f.spawns.length = 0;
+    });
+  }
+
   resolvePush() {
     const [a, b] = this.fighters;
     if (a.y > 70 || b.y > 70) return; // jumping over is allowed
-    const min = CFG.PUSH_W * 2;
+    const min = a.char.stats.push + b.char.stats.push;
     const dx = b.x - a.x;
     const gap = Math.abs(dx);
     if (gap >= min) return;
@@ -164,45 +195,60 @@ export class Match {
     }
   }
 
+  /** Would `hit` connect with `def` right now? Returns { blocked } or null if it whiffs. */
+  judge(hit, def) {
+    if (hit.grab) {
+      // Throws ignore block but need a grounded target.
+      return def.y > 0 || !GRABBABLE.includes(def.state) ? null : { blocked: false };
+    }
+    if (hit.level === 'high' && def.crouching) return null; // ducks under
+    const canBlock = def.blocking && (def.state === 'ground' || def.state === 'blockstun');
+    return { blocked: canBlock && (hit.level === 'low' ? def.crouching : !def.crouching) };
+  }
+
   resolveHits() {
     // Collect first, apply after, so simultaneous hits trade instead of favouring p1.
-    const hits = [];
+    const found = [];
+    const add = (owner, def, hit, box, src) => {
+      if (def.invulnerable || !overlap(box, def.hurt)) return;
+      const j = this.judge(hit, def);
+      if (!j) return;
+      const ox0 = Math.max(box.x, def.hurt.x);
+      const ox1 = Math.min(box.x + box.w, def.hurt.x + def.hurt.w);
+      const oy0 = Math.max(box.y, def.hurt.y);
+      const oy1 = Math.min(box.y + box.h, def.hurt.y + def.hurt.h);
+      found.push({ owner, def, hit, blocked: j.blocked, x: (ox0 + ox1) / 2, y: (oy0 + oy1) / 2, ...src });
+    };
+
     for (let i = 0; i < 2; i++) {
-      const att = this.fighters[i];
-      const def = this.fighters[1 - i];
-      const hb = att.hitbox;
-      if (!hb || def.invulnerable) continue;
-      if (!overlap(hb, def.hurt)) continue;
-      const m = att.move;
-      if (m.level === 'high' && def.crouching) continue; // ducks under
-      const canBlock = def.blocking && (def.state === 'ground' || def.state === 'blockstun');
-      const blocked = canBlock && (m.level === 'low' ? def.crouching : !def.crouching);
-      const ox0 = Math.max(hb.x, def.hurt.x);
-      const ox1 = Math.min(hb.x + hb.w, def.hurt.x + def.hurt.w);
-      const oy0 = Math.max(hb.y, def.hurt.y);
-      const oy1 = Math.min(hb.y + hb.h, def.hurt.y + def.hurt.h);
-      hits.push({ i, att, def, m, blocked, x: (ox0 + ox1) / 2, y: (oy0 + oy1) / 2 });
+      const ah = this.fighters[i].activeHit;
+      if (ah) add(i, this.fighters[1 - i], ah.hit, ah.box, { att: this.fighters[i], idx: ah.idx });
+    }
+    for (const p of this.projectiles) {
+      const box = { x: p.x - p.r, y: p.y - p.r, w: p.r * 2, h: p.r * 2 };
+      add(p.owner, this.fighters[1 - p.owner], p.spec, box, { proj: p });
     }
 
     let stop = 0;
-    for (const h of hits) {
-      const { att, def, m } = h;
-      att.hitDone = true;
-      const dir = att.facing;
+    for (const h of found) {
+      const { def, hit } = h;
+      const dir = h.proj ? Math.sign(h.proj.vx) : h.att.facing;
       const atWall = Math.abs(def.x) >= CFG.STAGE_HALF - 1;
+      if (h.att) h.att.hitsDone |= 1 << h.idx;
+      if (h.proj) h.proj.dead = true;
 
       if (h.blocked) {
         def.state = 'blockstun';
-        def.stun = m.blockstun;
+        def.stun = hit.blockstun;
         def.move = null;
-        def.kx = dir * m.pushBlock;
-        if (atWall) att.kx = -dir * m.pushBlock * 0.7;
-        stop = Math.max(stop, m.hitstop - 1);
-        this.events.push({ type: 'block', slot: 1 - h.i, by: h.i, x: h.x, y: h.y, level: m.level });
+        def.kx = dir * hit.pushBlock;
+        if (atWall && h.att) h.att.kx = -dir * hit.pushBlock * 0.7;
+        stop = Math.max(stop, hit.hitstop - 1);
+        this.events.push({ type: 'block', slot: 1 - h.owner, by: h.owner, x: h.x, y: h.y, level: hit.level });
       } else {
         def.hitsTaken++;
         const scale = Math.max(0.5, 1 - 0.12 * (def.hitsTaken - 1));
-        const dmg = Math.max(1, Math.round(m.damage * scale));
+        const dmg = Math.max(1, Math.round(hit.damage * scale));
         def.hp = Math.max(0, def.hp - dmg);
         def.move = null;
         def.buf = [];
@@ -214,30 +260,30 @@ export class Match {
           def.y = Math.max(def.y, 1);
           def.vy = 9;
           def.kx = dir * 7;
-        } else if (m.launch) {
+        } else if (hit.launch) {
           def.state = 'launched';
           def.y = Math.max(def.y, 1);
-          def.vy = m.launch.vy;
-          def.kx = dir * m.launch.kx;
+          def.vy = hit.launch.vy;
+          def.kx = dir * hit.launch.kx;
         } else if (wasAir) {
           def.state = 'launched';
           def.vy = 6;
           def.kx = dir * 3;
         } else {
           def.state = 'hitstun';
-          def.stun = m.hitstun;
-          def.kx = dir * m.pushHit;
-          def.lowHit = m.level === 'low';
+          def.stun = hit.hitstun;
+          def.kx = dir * hit.pushHit;
+          def.lowHit = hit.level === 'low';
         }
-        if (atWall && def.state === 'hitstun') att.kx = -dir * m.pushHit * 0.8;
-        stop = Math.max(stop, m.hitstop);
+        if (atWall && def.state === 'hitstun' && h.att) h.att.kx = -dir * hit.pushHit * 0.8;
+        stop = Math.max(stop, hit.hitstop);
         this.events.push({
-          type: 'hit', slot: 1 - h.i, by: h.i, x: h.x, y: h.y,
-          dmg, level: m.level, heavy: !!m.heavy, combo: def.hitsTaken, ko: def.hp <= 0,
+          type: 'hit', slot: 1 - h.owner, by: h.owner, x: h.x, y: h.y,
+          dmg, level: hit.level, heavy: !!hit.heavy, grab: !!hit.grab, combo: def.hitsTaken, ko: def.hp <= 0,
         });
       }
     }
     if (stop) this.hitstop = stop;
-    if (hits.length) for (const f of this.fighters) f.refresh(true);
+    if (found.length) for (const f of this.fighters) f.refresh(true);
   }
 }

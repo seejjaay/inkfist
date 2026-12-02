@@ -57,3 +57,27 @@ test('tick before any snapshot is a no-op', () => {
   spec.tick(0);
   assert.equal(spec.got, false);
 });
+
+test('spectator sees the right characters and in-flight projectiles', async () => {
+  const { ROSTER_IDS } = await import('../public/game/characters.js');
+  const m = new Match();
+  m.setPick(0, ROSTER_IDS.indexOf('ox'));
+  m.setPick(1, ROSTER_IDS.indexOf('crane'));
+  m.start();
+  while (m.phase !== 'fight') m.step([0, 0]);
+  m.fighters[0].x = -300;
+  m.fighters[1].x = 300;
+  m.step([0, BTN.DOWN | BTN.S]);
+  for (let i = 0; i < 16; i++) m.step([0, BTN.DOWN]);
+  assert.equal(m.projectiles.length, 1);
+
+  const spec = new Spectator();
+  spec.apply(JSON.parse(JSON.stringify(snapshot(m))), 0);
+  spec.tick(0);
+  assert.equal(spec.match.fighters[0].char.id, 'ox');
+  assert.equal(spec.match.fighters[1].char.id, 'crane');
+  assert.equal(spec.match.projectiles.length, 1);
+  assert.equal(spec.match.projectiles[0].owner, 1);
+  assert.equal(Math.sign(spec.match.projectiles[0].vx), Math.sign(m.projectiles[0].vx), 'direction preserved');
+  assert.ok(Math.abs(spec.match.projectiles[0].x - m.projectiles[0].x) < 0.2);
+});

@@ -4,6 +4,7 @@
 
 import { connect } from '../shared/transport.js';
 import { BTN } from '../shared/protocol.js';
+import { ROSTER } from '../shared/roster.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -22,6 +23,28 @@ const net = connect({ role: 'pad', room: params.get('room') || '', id });
 let mask = 0;
 let lastSent = -1;
 
+// ---------- fighter picker ----------
+
+let pick = 0;
+const cards = ROSTER.map((r, i) => {
+  const el = document.createElement('button');
+  el.type = 'button';
+  el.className = 'card';
+  el.innerHTML = `<b>${r.name}</b><small>${r.blurb}</small>`;
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); choose(i); });
+  $('picker').appendChild(el);
+  return el;
+});
+function paintPick() { cards.forEach((c, i) => c.classList.toggle('on', i === pick)); }
+function choose(i) {
+  pick = ((i % cards.length) + cards.length) % cards.length;
+  paintPick();
+  net.send({ t: 'pick', c: pick });
+  navigator.vibrate?.(8);
+}
+paintPick();
+net.on('pick', ({ c }) => { pick = c; paintPick(); });
+
 function cover(title, text) {
   $('cover-title').textContent = title;
   $('cover-text').textContent = text;
@@ -34,7 +57,7 @@ function setBlocked(title, text) {
 
 // ---------- network events ----------
 
-net.on('open', () => { lastSent = -1; send(true); });
+net.on('open', () => { lastSent = -1; send(true); net.send({ t: 'pick', c: pick }); });
 net.on('close', () => {
   if (body.classList.contains('blocked')) return;
   body.classList.add('connecting');
@@ -155,7 +178,12 @@ function stickMove(e) {
   const max = R * 0.55;
   if (len > max) { dx = (dx / len) * max; dy = (dy / len) * max; }
   setKnob(dx, dy);
+  const before = mask & DIR_BITS;
   mask = (mask & ~DIR_BITS) | m;
+  if (body.classList.contains('lobby')) {
+    if ((m & BTN.LEFT) && !(before & BTN.LEFT)) choose(pick - 1);
+    else if ((m & BTN.RIGHT) && !(before & BTN.RIGHT)) choose(pick + 1);
+  }
   paintArrows();
   send();
 }

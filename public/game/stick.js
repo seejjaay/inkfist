@@ -57,8 +57,16 @@ export function lerpPose(a, b, t) {
  * The figure is planted so its lowest point sits at (x, y) — feet when standing,
  * back when lying — so poses never need a hand-tuned hip height.
  */
-export function solve(p, x, y, facing) {
-  const { TORSO, HEAD_R, UPPER_ARM, FOREARM, THIGH, SHIN } = BONES;
+export function solve(p, x, y, facing, look = {}) {
+  // look.scale resizes the whole figure, look.legScale only the legs (tall, long-legged fighters)
+  const s = look.scale ?? 1;
+  const ls = look.legScale ?? 1;
+  const TORSO = BONES.TORSO * s;
+  const HEAD_R = BONES.HEAD_R * s;
+  const UPPER_ARM = BONES.UPPER_ARM * s;
+  const FOREARM = BONES.FOREARM * s;
+  const THIGH = BONES.THIGH * s * ls;
+  const SHIN = BONES.SHIN * s * ls;
   const dir = (a, len) => ({ x: Math.sin(a) * facing * len, y: -Math.cos(a) * len });
   const add = (a, b) => ({ x: a.x + b.x, y: a.y + b.y });
 
@@ -93,9 +101,9 @@ export function segmentBox(a, b, pad) {
 }
 
 /** Body box (head, torso, legs; arms excluded so guards don't make you bigger). */
-export function bodyBox(j, halfWidth) {
-  const top = j.head.y + BONES.HEAD_R;
-  const bottom = Math.min(j.footF.y, j.footB.y, j.hip.y, j.kneeF.y, j.kneeB.y, j.head.y - BONES.HEAD_R);
+export function bodyBox(j, halfWidth, headR = BONES.HEAD_R) {
+  const top = j.head.y + headR;
+  const bottom = Math.min(j.footF.y, j.footB.y, j.hip.y, j.kneeF.y, j.kneeB.y, j.head.y - headR);
   const xs = [j.hip.x, j.neck.x, j.head.x];
   const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
   const span = Math.max(...xs) - Math.min(...xs);

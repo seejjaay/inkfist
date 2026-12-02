@@ -23,24 +23,30 @@ No phone handy? Keyboard works too. P1: `WASD` + `F` punch, `G` kick, `H` block,
 
 The lobby shows a spectator link (`/watch.html?room=XXXX`) with a copy button. Anyone who opens it sees the live fight, view-only, drawn with the same renderer. The monitor only streams (about 30 snapshots/s, under 1 KB each) while someone is watching, up to 50 spectators per room. Keep the monitor tab in the foreground, because browsers pause background tabs and the stream pauses with them.
 
-## Moves
+## Fighters
 
-| Input | Move | Level |
-|---|---|---|
-| Punch | Jab | high (ducks under it) |
-| Kick | Kick | mid |
-| Down + Punch | Crouch jab | mid |
-| Down + Kick | Sweep (knocks down) | low |
-| Punch/Kick in air | Jump kick | mid |
-| Special | Uppercut (launches, slow) | mid |
-| Block | Stand block: stops high and mid | |
-| Down + Block | Crouch block: stops low only | |
+Pick on your phone in the lobby (tap a card, or flick the stick left/right). Keyboard: `Q`/`E` for P1, `,`/`.` for P2. Changing your pick un-readies you. Mirror matches are fine.
+
+Move inputs are direction + button: standing, **down**, **forward**, and in the **air**.
+
+| | Ronin (100 hp, balanced) | Ox (120 hp, slow, heavy) | Crane (90 hp, fast, fragile) |
+|---|---|---|---|
+| Punch | Jab (high) | Hook (high, slow) | Flick (high, very fast) |
+| Kick | Kick (mid) | Stomp (mid, 12 dmg) | Whip kick (mid) |
+| Down + Punch | Crouch jab | Gut punch | Low flick |
+| Down + Kick | Sweep (low, knockdown) | Shin kick (low, knockdown) | Heel sweep (low, knockdown) |
+| Air Punch/Kick | Jump kick | Splash (big hitbox) | Dive kick (steep, fast) |
+| Special | Uppercut (launcher) | Haymaker (22 dmg, launcher) | Spin kick (3 hits, last launches) |
+| Forward + Special | Shoulder rush | **Bear hug** (command grab) | Lunge kick (long dash) |
+| Down + Special | Rising kick (anti-air) | Quake stomp (wide low) | **Feather dart** (projectile) |
+
+Block stops high and mid when standing; Down + Block stops low only. A grab ignores block but whiffs on airborne targets. Darts are stopped by a standing block and fly past fighters who are down or launched.
 
 ## Layout
 
 - `server/index.js`: static files plus a dumb WebSocket relay (rooms, slots). No game logic.
 - `public/shared/`: message shapes and the swappable `transport.js` (the only networking the game touches).
-- `public/game/`: simulation (`fighter.js`, `moves.js`, `match.js`, `stick.js`, pure and tested) and `render.js`.
+- `public/game/`: simulation (`fighter.js`, `match.js`, `moves.js`, `stick.js`, plus `characters.js` for the roster, pure and tested) and `render.js`. Add a fighter by adding an entry to `characters.js` and `shared/roster.js`.
 - `public/display/`, `public/pad/`: the two clients. The display is authoritative; phones only send held buttons.
 
 `npm test` runs the simulation tests.

@@ -2,18 +2,13 @@
 // World space: x across the stage, y up from the floor, 60 updates per second.
 
 import { BTN } from '../shared/protocol.js';
-import { MOVES, pickMove, poseAt } from './moves.js';
-import { POSES, pose, lerpPose, solve, segmentBox, bodyBox } from './stick.js';
+import { pickMove, poseAt } from './moves.js';
+import { CHARACTERS } from './characters.js';
+import { POSES, pose, lerpPose, solve, segmentBox, bodyBox, BONES } from './stick.js';
 
 export const CFG = {
   GRAVITY: 0.85,
-  JUMP_V: 17,
-  JUMP_VX: 4.6,
-  WALK_F: 4.2,
-  WALK_B: 3.4,
   STAGE_HALF: 520,
-  PUSH_W: 26, // half-width of the pushbox
-  HP: 100,
   BUFFER: 5, // frames an attack press is remembered
   DOWN_FRAMES: 42,
   GETUP_INV: 12,
@@ -22,20 +17,22 @@ export const CFG = {
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class Fighter {
-  constructor(slot) {
+  constructor(slot, char = CHARACTERS.ronin) {
     this.slot = slot;
+    this.char = char;
     this.reset(0, 1);
   }
 
   reset(x, facing) {
     Object.assign(this, {
       x, y: 0, vx: 0, vy: 0, kx: 0, facing,
-      hp: CFG.HP,
+      hp: this.char.stats.hp,
       state: 'ground', // ground | air | attack | hitstun | blockstun | launched | down | ko
-      f: 0, stun: 0, move: null, hitDone: false,
+      f: 0, stun: 0, move: null, moveName: null, hitsDone: 0,
       crouching: false, blocking: false, walking: false, lowHit: false,
       landLag: 0, airUsed: false, inv: 0, downT: 0,
       prev: 0, buf: [], hitsTaken: 0, walkPhase: 0, t: 0, victory: false,
+      spawns: [], // projectiles this fighter launched this frame; the match collects them
     });
     this.pose = pose('idle');
     this.refresh(true);
@@ -45,38 +42,56 @@ export class Fighter {
     return this.inv > 0 || this.state === 'launched' || this.state === 'down' || this.state === 'ko';
   }
 
-  /** Active attack hitbox this frame, or null. */
+  /** The first not-yet-landed hit whose window is open this frame: { idx, hit, box } or null. */
+  get activeHit() {
+    if (this.state !== 'attack') return null;
+    const hits = this.move.hits;
+    for (let i = 0; i < hits.length; i++) {
+      if (this.hitsDone & (1 << i)) continue;
+      const h = hits[i];
+      if (this.f >= h.startup && this.f < h.startup + h.active) {
+        return { idx: i, hit: h, box: segmentBox(this.joints[h.hit.seg[0]], this.joints[h.hit.seg[1]], h.hit.pad) };
+      }
+    }
+    return null;
+  }
+
+  /** Active attack hitbox this frame, or null (debug drawing). */
   get hitbox() {
-    if (this.state !== 'attack' || this.hitDone) return null;
-    const m = this.move;
-    if (this.f < m.startup || this.f >= m.startup + m.active) return null;
-    return segmentBox(this.joints[m.hit.seg[0]], this.joints[m.hit.seg[1]], m.hit.pad);
+    return this.activeHit?.box ?? null;
   }
 
   face(opp) {
     if (Math.abs(opp.x - this.x) > 1) this.facing = opp.x >= this.x ? 1 : -1;
   }
 
-  takeAttack(air) {
+  takeAttack(air, fwd) {
     if (!this.buf.length) return null;
     let bit = 0;
     for (const b of [BTN.S, BTN.K, BTN.P]) {
       if (this.buf.some((e) => e.bit === b)) { bit = b; break; }
     }
-    const name = pickMove(bit, { air, crouching: this.crouching });
+    const name = pickMove(this.char, bit, { air, crouching: this.crouching, fwd });
     if (name) this.buf = [];
     return name;
   }
 
   startMove(name) {
-    const m = MOVES[name];
+    const m = this.char.moves[name];
     this.state = 'attack';
     this.move = m;
+    this.moveName = name;
     this.f = 0;
-    this.hitDone = false;
+    this.hitsDone = 0;
     this.crouching = !!m.crouch;
     this.blocking = false;
-    if (m.air) this.airUsed = true;
+    if (m.air) {
+      this.airUsed = true;
+      if (m.airBoost) {
+        this.vy = m.airBoost.vy;
+        this.vx = this.facing * m.airBoost.vx;
+      }
+    }
   }
 
   airPhysics(lag) {
@@ -102,6 +117,7 @@ export class Fighter {
     for (const bit of [BTN.P, BTN.K, BTN.S]) if (pressed & bit) this.buf.push({ bit, age: 0 });
     if (frozen) return;
 
+    const st = this.char.stats;
     this.t++;
     if (this.inv > 0) this.inv--;
     const up = !!(bits & BTN.UP);
@@ -122,12 +138,12 @@ export class Fighter {
         this.hitsTaken = 0;
         this.crouching = down && !up;
         this.blocking = blockHeld;
-        const atk = this.takeAttack(false);
+        const atk = this.takeAttack(false, dirX !== 0 && dirX === this.facing);
         if (atk) { this.startMove(atk); break; }
         if (up && !down) {
           this.state = 'air';
-          this.vy = CFG.JUMP_V;
-          this.vx = dirX * CFG.JUMP_VX;
+          this.vy = st.jumpV;
+          this.vx = dirX * st.jumpVx;
           this.y = 0.01;
           this.airUsed = false;
           this.crouching = false;
@@ -136,7 +152,7 @@ export class Fighter {
         }
         if (!this.crouching && !this.blocking && dirX) {
           const fwd = dirX === this.facing;
-          this.x += dirX * (fwd ? CFG.WALK_F : CFG.WALK_B);
+          this.x += dirX * (fwd ? st.walkF : st.walkB);
           this.walking = true;
           this.walkPhase += (fwd ? 1 : -1) * 0.28;
         }
@@ -145,7 +161,7 @@ export class Fighter {
       case 'air': {
         this.blocking = false;
         if (!this.airUsed) {
-          const atk = this.takeAttack(true);
+          const atk = this.takeAttack(true, false);
           if (atk) this.startMove(atk);
         }
         this.airPhysics(3);
@@ -154,6 +170,7 @@ export class Fighter {
       case 'attack': {
         const m = this.move;
         this.f++;
+        if (m.spawn && this.f === m.spawn.frame) this.spawns.push(m.spawn);
         if (m.advance && this.f >= m.advance.from && this.f < m.advance.to) {
           this.x += this.facing * m.advance.speed;
         }
@@ -239,7 +256,8 @@ export class Fighter {
     const target = this.computePose();
     // Attacks use exact keyframes so drawn limbs and hitboxes agree; everything else eases.
     this.pose = snap || this.state === 'attack' ? target : lerpPose(this.pose, target, 0.45);
-    this.joints = solve(this.pose, this.x, this.y, this.facing);
-    this.hurt = bodyBox(this.joints, 22);
+    const look = this.char.look;
+    this.joints = solve(this.pose, this.x, this.y, this.facing, look);
+    this.hurt = bodyBox(this.joints, this.char.stats.body, BONES.HEAD_R * look.scale);
   }
 }

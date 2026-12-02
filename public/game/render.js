@@ -26,7 +26,7 @@ export class Renderer {
     this.splats = [];
     this.floaters = [];
     this.combo = { slot: 0, n: 0, life: 0 };
-    this.ghost = [CFG.HP, CFG.HP];
+    this.ghost = [0, 0]; // trailing "damage taken" bar; snaps up to full health, drains slowly
     this.cam = { x: 0, view: 1100 };
     this.flash = 0;
     this.resize();
@@ -125,6 +125,7 @@ export class Renderer {
     // the fighter who is being hit draws first so attackers' limbs read on top
     const order = match.fighters[0].state === 'attack' ? [1, 0] : [0, 1];
     for (const i of order) this.drawFighter(match.fighters[i], i, opts.debug);
+    this.drawProjectiles(match);
     this.drawEffects();
     if (opts.debug) this.drawDebug(match);
     ctx.restore();
@@ -229,7 +230,8 @@ export class Renderer {
     const J = {};
     for (const k in j) J[k] = S(j[k]);
     const color = SLOT[idx].ink;
-    const lw = 7.5 * scale;
+    const look = f.char.look;
+    const lw = 7.5 * scale * look.thick;
     const k0 = idx * 31;
     const dim = f.inv > 0 && f.state === 'ground' ? 0.55 : 1;
     this.ctx.globalAlpha = dim;
@@ -257,14 +259,31 @@ export class Renderer {
     ctx.fill();
 
     // head
-    const hr = BONES.HEAD_R * scale;
+    const hr = BONES.HEAD_R * scale * look.scale;
     const hx = J.head.x;
     const hy = J.head.y;
-    // headband tails flutter behind
+    // headgear that sits behind the head: flutters, horns, feathers
     const behind = -f.facing;
-    for (let i = 0; i < 2; i++) {
-      const sway = Math.sin(this.t * 0.2 + i * 1.7) * 5 * scale;
-      this.ink(hx + behind * hr * 0.8, hy - hr * 0.15 + i * 4 * scale, hx + behind * (hr * 0.8 + (26 + i * 9) * scale), hy + (sway - 6 * scale + i * 8 * scale), 3.4 * scale, color, k0 + 20 + i * 2);
+    if (look.gear === 'band') {
+      for (let i = 0; i < 2; i++) {
+        const sway = Math.sin(this.t * 0.2 + i * 1.7) * 5 * scale;
+        this.ink(hx + behind * hr * 0.8, hy - hr * 0.15 + i * 4 * scale, hx + behind * (hr * 0.8 + (26 + i * 9) * scale), hy + (sway - 6 * scale + i * 8 * scale), 3.4 * scale, color, k0 + 20 + i * 2);
+      }
+    } else if (look.gear === 'horns') {
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = lw * 0.95;
+      ctx.lineCap = 'round';
+      for (const d of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(hx + d * hr * 0.55, hy - hr * 0.8);
+        ctx.quadraticCurveTo(hx + d * hr * 1.35, hy - hr * 1.15, hx + d * hr * 1.15, hy - hr * 1.95);
+        ctx.stroke();
+      }
+    } else if (look.gear === 'crest') {
+      for (let i = 0; i < 3; i++) {
+        const sway = Math.sin(this.t * 0.17 + i * 1.3) * 4 * scale;
+        this.ink(hx + behind * hr * 0.15, hy - hr * 0.85, hx + behind * hr * (0.7 + i * 0.55) + sway, hy - hr * (1.7 + (i === 1 ? 0.55 : 0)), 3.6 * scale, color, k0 + 20 + i * 2);
+      }
     }
     ctx.fillStyle = PAPER;
     ctx.strokeStyle = color;
@@ -281,8 +300,19 @@ export class Renderer {
     ctx.fill();
     ctx.stroke();
     ctx.globalAlpha = 1;
-    // band across the forehead
-    this.ink(hx - hr * 0.95, hy - hr * 0.28, hx + hr * 0.95, hy - hr * 0.28, 4.2 * scale, color, k0 + 24);
+    if (look.gear === 'band') {
+      // band across the forehead
+      this.ink(hx - hr * 0.95, hy - hr * 0.28, hx + hr * 0.95, hy - hr * 0.28, 4.2 * scale, color, k0 + 24);
+    } else if (look.gear === 'crest') {
+      // beak
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(hx + f.facing * hr * 0.9, hy - hr * 0.05);
+      ctx.lineTo(hx + f.facing * hr * 1.85, hy + hr * 0.3);
+      ctx.lineTo(hx + f.facing * hr * 0.85, hy + hr * 0.5);
+      ctx.closePath();
+      ctx.fill();
+    }
 
     // face: eye toward opponent; X when hurt/KO, squint when blocking
     const ex = hx + f.facing * hr * 0.42;
@@ -307,6 +337,30 @@ export class Renderer {
     }
     ctx.stroke();
     ctx.globalAlpha = 1;
+  }
+
+  drawProjectiles(match) {
+    const { ctx, scale } = this;
+    for (const p of match.projectiles || []) {
+      const x = this.sx(p.x);
+      const y = this.sy(p.y);
+      const dir = Math.sign(p.vx) || 1;
+      const color = SLOT[p.owner].ink;
+      const r = p.r * scale;
+      // streaky trail behind it, then a feather-shaped blot
+      for (let i = 1; i <= 4; i++) {
+        this.ink(x - dir * i * 11 * scale, y + this.wob(i + 60) * 3 * scale, x - dir * (i * 11 + 9) * scale, y + this.wob(i + 64) * 3 * scale, 3 * scale * (1 - i * 0.18), color, 70 + i);
+      }
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x + dir * r * 1.9, y);
+      ctx.quadraticCurveTo(x, y - r * 1.1, x - dir * r * 1.5, y);
+      ctx.quadraticCurveTo(x, y + r * 1.1, x + dir * r * 1.9, y);
+      ctx.fill();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.4 * scale;
+      ctx.stroke();
+    }
   }
 
   drawEffects() {
@@ -420,7 +474,7 @@ export class Renderer {
       ctx.fillStyle = 'rgba(27,22,18,0.12)';
       ctx.fillRect(x0, top, barW, barH);
       const fill = (hp, color) => {
-        const fw = (barW * Math.max(0, hp)) / CFG.HP;
+        const fw = (barW * Math.max(0, hp)) / f.char.stats.hp;
         ctx.fillStyle = color;
         ctx.fillRect(left ? x0 + barW - fw : x0, top, fw, barH);
       };
@@ -439,7 +493,7 @@ export class Renderer {
       ctx.closePath();
       ctx.stroke();
       // name + round pips
-      this.text(SLOT[i].name, left ? x0 : x0 + barW, top + barH + 30 * u, 30, SLOT[i].ink, { align: left ? 'left' : 'right', sw: 6 });
+      this.text(`${SLOT[i].name} · ${f.char.name}`, left ? x0 : x0 + barW, top + barH + 30 * u, 30, SLOT[i].ink, { align: left ? 'left' : 'right', sw: 6 });
       for (let p = 0; p < WINS_NEEDED; p++) {
         const px = left ? x0 + barW - p * 30 * u - 12 * u : x0 + p * 30 * u + 12 * u;
         const py = top + barH + 28 * u;

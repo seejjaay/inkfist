@@ -65,7 +65,9 @@ canvas#game { position: fixed; inset: 0; display: block; }
 .slot b { font-size: 1.6em; }
 .slot.p1 b { color: var(--red); }
 .slot.p2 b { color: var(--blue); }
-.slot .state { opacity: 0.6; }
+.slot .char { font-size: 1.05em; letter-spacing: 0.06em; padding: 0 0.5em; border: 3px solid var(--ink); border-radius: 6px 10px 7px 11px; background: #fbf6e8; }
+.slot .char:empty { display: none; }
+.slot .state { opacity: 0.6; margin-left: auto; }
 .slot.up { transform: rotate(-0.6deg); }
 .slot.p1.up { background: rgba(201,55,44,0.14); }
 .slot.p2.up { background: rgba(29,63,114,0.14); }

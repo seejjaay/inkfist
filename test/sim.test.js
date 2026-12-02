@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Match, ROUND_FRAMES } from '../public/game/match.js';
-import { MOVES } from '../public/game/moves.js';
+import { CHARACTERS } from '../public/game/characters.js';
 import { BTN } from '../public/shared/protocol.js';
 
 const { UP, DOWN, LEFT, RIGHT, P, K, B, S } = BTN;
+const MOVES = CHARACTERS.ronin.moves;
 
 /** Match in the fight phase, fighters `gap` apart and centred. */
 function setup(gap = 80) {

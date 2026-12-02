@@ -5,6 +5,7 @@ import { BTN, SLOTS } from '../shared/protocol.js';
 import { Match } from '../game/match.js';
 import { Renderer } from '../game/render.js';
 import { snapshot } from '../game/spectate.js';
+import { ROSTER } from '../shared/roster.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -32,8 +33,12 @@ const KEYMAP = {
   Numpad1: ['p2', BTN.P], Numpad2: ['p2', BTN.K], Numpad3: ['p2', BTN.B], Numpad0: ['p2', BTN.S],
 };
 
+const PICKKEYS = { KeyQ: ['p1', -1], KeyE: ['p1', 1], Comma: ['p2', -1], Period: ['p2', 1] };
+
 addEventListener('keydown', (e) => {
   if (e.code === 'Escape') { toLobby(); return; }
+  const pk = PICKKEYS[e.code];
+  if (pk) { e.preventDefault(); kbUsed[pk[0]] = true; pickFor(pk[0], match.picks[SLOTS.indexOf(pk[0])] + pk[1]); return; }
   const m = KEYMAP[e.code];
   if (!m) return;
   e.preventDefault();
@@ -145,6 +150,7 @@ net.on('leave', ({ slot }) => {
 });
 const padSeen = { p1: 0, p2: 0 };
 net.on('pad', ({ slot, msg }) => {
+  if (msg.t === 'pick') { pickFor(slot, msg.c); return; }
   if (msg.t === 'in') {
     phoneBits[slot] = msg.b | 0;
     latch[slot] |= msg.b | 0;
@@ -161,9 +167,22 @@ function pushStatus(slot) {
   toPad(slot, {
     t: 'status',
     mode: inLobby ? 'lobby' : 'fight',
-    text: match.phase === 'matchEnd' ? 'Press PUNCH for a rematch' : inLobby ? 'Press PUNCH when ready' : '',
+    text: match.phase === 'matchEnd' ? 'Pick, then PUNCH to rematch' : inLobby ? 'Pick a fighter, then PUNCH' : '',
   });
-  toPad(slot, { t: 'hp', hp: match.fighters[SLOTS.indexOf(slot)].hp, max: 100 });
+  const f = match.fighters[SLOTS.indexOf(slot)];
+  toPad(slot, { t: 'hp', hp: f.hp, max: f.char.stats.hp });
+  toPad(slot, { t: 'pick', c: match.picks[SLOTS.indexOf(slot)] });
+}
+
+/** A player chose a fighter (phone or keyboard). Only allowed while no match is running. */
+function pickFor(slot, index) {
+  const phase = match.phase;
+  if (phase !== 'lobby' && phase !== 'matchEnd') return;
+  const i = SLOTS.indexOf(slot);
+  match.setPick(i, index);
+  ready[slot] = false; // changing your mind un-readies you
+  toPad(slot, { t: 'pick', c: match.picks[i] });
+  updateLobby();
 }
 
 // ---------- lobby ----------
@@ -174,12 +193,13 @@ function updateLobby() {
     const el = $('slot-' + s);
     el.classList.toggle('up', up);
     el.classList.toggle('ready', up && ready[s]);
+    $('char-' + s).textContent = up ? ROSTER[match.picks[SLOTS.indexOf(s)]].name : '';
     $('state-' + s).textContent = !up ? 'waiting for a phone…' : ready[s] ? 'READY' : phone[s] ? 'connected' : 'keyboard';
   }
   const need = SLOTS.filter((s) => !slotUp(s)).length;
   $('hint').textContent = need === 2 ? 'Scan the code to join.'
     : need === 1 ? 'One more player to go…'
-    : 'Press PUNCH when you\'re ready.';
+    : 'Pick a fighter, then press PUNCH when you\'re ready.';
 }
 
 function toLobby() {
@@ -217,7 +237,7 @@ function readyInput(slot, bits) {
 
 let last = performance.now();
 let acc = 0;
-const sent = { hp: [-1, -1], phase: '' };
+const sent = { hp: [-1, -1], max: [0, 0], phase: '' };
 
 function frame(now) {
   const dt = Math.min(100, now - last);
@@ -285,15 +305,17 @@ function handleEvent(ev) {
 /** Tell phones their health and mode, only when it changed. */
 function syncPads() {
   for (let i = 0; i < 2; i++) {
-    const hp = match.fighters[i].hp;
-    if (hp !== sent.hp[i]) {
+    const { hp, char } = match.fighters[i];
+    const max = char.stats.hp;
+    if (hp !== sent.hp[i] || max !== sent.max[i]) {
       sent.hp[i] = hp;
-      toPad(SLOTS[i], { t: 'hp', hp, max: 100 });
+      sent.max[i] = max;
+      toPad(SLOTS[i], { t: 'hp', hp, max });
     }
   }
   if (match.phase !== sent.phase) {
     sent.phase = match.phase;
-    if (match.phase === 'intro') for (const s of SLOTS) toPad(s, { t: 'hp', hp: 100, max: 100 });
+    if (match.phase === 'intro') SLOTS.forEach((s, i) => toPad(s, { t: 'hp', hp: match.fighters[i].hp, max: match.fighters[i].char.stats.hp }));
   }
 }
 
