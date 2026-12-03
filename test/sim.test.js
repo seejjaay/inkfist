@@ -4,7 +4,7 @@ import { Match, ROUND_FRAMES } from '../public/game/match.js';
 import { CHARACTERS } from '../public/game/characters.js';
 import { BTN } from '../public/shared/protocol.js';
 
-const { UP, DOWN, LEFT, RIGHT, P, K, B, S } = BTN;
+const { UP, DOWN, LEFT, RIGHT, P, K, B, S, H } = BTN;
 const MOVES = CHARACTERS.ronin.moves;
 
 /** Match in the fight phase, fighters `gap` apart and centred. */
@@ -173,4 +173,87 @@ test('paused match does not advance', () => {
   run(m, 10);
   assert.equal(m.timer, t);
   assert.ok(ROUND_FRAMES >= t);
+});
+
+test('crouch-walk moves at half walk speed and stays crouched', () => {
+  const m = setup(400);
+  const f = m.fighters[0];
+  const x0 = f.x;
+  run(m, 10, DOWN | RIGHT);
+  assert.ok(f.crouching, 'still crouching while moving');
+  assert.ok(Math.abs(f.x - x0 - 10 * f.char.stats.walkF * 0.5) < 1e-9, 'forward at half speed');
+});
+
+test('crouch-block does not move', () => {
+  const m = setup(400);
+  const f = m.fighters[0];
+  const x0 = f.x;
+  run(m, 10, DOWN | RIGHT | B);
+  assert.equal(f.x, x0);
+});
+
+// ---------- heal ----------
+import { CFG } from '../public/game/fighter.js';
+
+test('heal restores HEAL_HP over HEAL_FRAMES while standing still', () => {
+  const m = setup(400);
+  const f = m.fighters[0];
+  f.hp = 50;
+  tap(m, H);
+  assert.equal(f.state, 'heal');
+  run(m, CFG.HEAL_FRAMES + 5);
+  assert.equal(f.hp, 50 + CFG.HEAL_HP);
+  assert.equal(f.state, 'ground');
+});
+
+test('getting hit stops the heal', () => {
+  const m = setup(80);
+  const f = m.fighters[0];
+  f.hp = 50;
+  tap(m, H);
+  run(m, 30);
+  const before = f.hp;
+  tap(m, 0, P);
+  run(m, MOVES.jab.startup + 1);
+  assert.notEqual(f.state, 'heal');
+  assert.ok(f.hp < before, 'took the hit');
+  const after = f.hp;
+  run(m, CFG.HEAL_FRAMES);
+  assert.equal(f.hp, after, 'no more healing after the hit');
+});
+
+test('moving cancels the heal', () => {
+  const m = setup(400);
+  const f = m.fighters[0];
+  f.hp = 50;
+  tap(m, H);
+  run(m, 24);
+  run(m, 1, LEFT);
+  assert.notEqual(f.state, 'heal');
+  const hp = f.hp;
+  run(m, 60);
+  assert.equal(f.hp, hp);
+});
+
+test('heal has a cooldown from the press', () => {
+  const m = setup(400);
+  const f = m.fighters[0];
+  f.hp = 30;
+  tap(m, H);
+  run(m, 10, LEFT); // cancel early; the cooldown still runs
+  const hp = f.hp;
+  tap(m, H);
+  assert.notEqual(f.state, 'heal', 'still cooling down');
+  assert.equal(f.hp, hp);
+  run(m, CFG.HEAL_CD);
+  tap(m, H);
+  assert.equal(f.state, 'heal', 'ready again after the cooldown');
+});
+
+test('heal does nothing at full HP', () => {
+  const m = setup(400);
+  const f = m.fighters[0];
+  tap(m, H);
+  assert.equal(f.state, 'ground');
+  assert.equal(f.healCd, 0);
 });

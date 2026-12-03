@@ -75,14 +75,21 @@ header { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; hei
 .b.block   { top: 30%; left: 0; }
 .b.kick    { bottom: 0; left: 30%; }
 .b.special { border-style: dashed; overflow: hidden; }
+/* heal: smaller, set out past the diamond's top-right so a thumb on SPECIAL or PUNCH can't graze it
+   (edge gap is ~24-30% of the diamond's width) */
+.b.heal {
+  width: 28%; top: -12%; right: -26%; overflow: hidden;
+  border-style: dashed; color: #3f7a3a; font-size: clamp(10px, 2.3vh, 14px);
+}
+.b.heal.on { background: #3f7a3a; color: var(--paper); }
 
-/* special cooldown: the button fills back up from the bottom while it recharges */
+/* special/heal cooldown: the button fills back up from the bottom while it recharges */
 .cdfill { position: absolute; inset: 0; background: rgba(27,22,18,0.3); transform: scaleY(0); transform-origin: bottom; pointer-events: none; }
-.b.special.cooling span { opacity: 0.45; }
-.b.special.cooling { border-style: dotted; }
-.b.special.ready-pulse { animation: ready 0.5s ease-out; }
+.b.cooling span { opacity: 0.45; }
+.b.cooling { border-style: dotted; }
+.b.ready-pulse { animation: ready 0.5s ease-out; }
 @keyframes ready { 0% { transform: scale(1.18); background: var(--accent); } 100% { transform: scale(1); } }
-.b.special.deny { animation: deny 0.28s; }
+.b.deny { animation: deny 0.28s; }
 @keyframes deny { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-7px); } 45% { transform: translateX(7px); } 70% { transform: translateX(-4px); } }
 
 /* ---- fighter picker (lobby only) ---- */

@@ -1,5 +1,5 @@
 // Shared between phones, display and (by convention) the server.
-// Input is a single byte bitmask of held buttons; phones send it only when it changes.
+// Input is a 9-bit bitmask of held buttons; phones send it only when it changes.
 
 export const BTN = {
   UP: 1,
@@ -10,6 +10,7 @@ export const BTN = {
   K: 32, // kick
   B: 64, // block
   S: 128, // special
+  H: 256, // heal (input is no longer a single byte)
 };
 
 export const SLOTS = ['p1', 'p2'];

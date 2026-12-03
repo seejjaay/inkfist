@@ -286,7 +286,7 @@ function onPad(ws, q) {
     let msg;
     try { msg = JSON.parse(data); } catch { return; }
     if (msg.t === 'in' && Number.isInteger(msg.b)) {
-      send(room.display, { t: 'pad', slot, msg: { t: 'in', b: msg.b & 0xff } });
+      send(room.display, { t: 'pad', slot, msg: { t: 'in', b: msg.b & 0x1ff } });
     } else if (msg.t === 'pick' && Number.isInteger(msg.c) && msg.c >= 0 && msg.c < 8) {
       send(room.display, { t: 'pad', slot, msg: { t: 'pick', c: msg.c } });
     } else if (msg.t === 'leave') {

@@ -12,7 +12,14 @@ export const CFG = {
   BUFFER: 5, // frames an attack press is remembered
   DOWN_FRAMES: 42,
   GETUP_INV: 12,
+  CROUCH_WALK: 0.5, // crouch-walk speed as a fraction of walk speed
+  HEAL_HP: 20, // HP restored by a full, uninterrupted heal
+  HEAL_FRAMES: 240, // channel length (4s)
+  HEAL_CD: 720, // cooldown from the press, interrupted or not (12s)
 };
+const HEAL_TICK = CFG.HEAL_FRAMES / CFG.HEAL_HP; // frames per 1 HP, so HP stays an integer
+// Anything but the heal button itself breaks the channel.
+const HEAL_BREAK = BTN.UP | BTN.DOWN | BTN.LEFT | BTN.RIGHT | BTN.P | BTN.K | BTN.B | BTN.S;
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -35,6 +42,8 @@ export class Fighter {
       spawns: [], // projectiles this fighter launched this frame; the match collects them
       cooldown: 0, cooldownMax: 0, // special-move cooldown, in frames
       cdStarted: false, denied: false, // one-frame flags the match turns into events
+      healT: 0, healCd: 0, healCdMax: 0, // heal channel progress and its cooldown, in frames
+      healStarted: false, healDenied: false, // one-frame flags, like cdStarted/denied
     });
     this.pose = pose('idle');
     this.refresh(true);
@@ -79,6 +88,20 @@ export class Fighter {
     return name;
   }
 
+  /** Start healing if it was pressed (buffered), is off cooldown, and there's HP to restore. */
+  takeHeal() {
+    const i = this.buf.findIndex((e) => e.bit === BTN.H);
+    if (i < 0 || this.healCd > 0 || this.hp >= this.char.stats.hp) return false;
+    this.buf.splice(i, 1);
+    this.state = 'heal';
+    this.healT = 0;
+    this.healCd = this.healCdMax = CFG.HEAL_CD;
+    this.healStarted = true;
+    this.crouching = false;
+    this.blocking = false;
+    return true;
+  }
+
   startMove(name) {
     const m = this.char.moves[name];
     this.state = 'attack';
@@ -121,14 +144,16 @@ export class Fighter {
     this.prev = bits;
     for (const b of this.buf) b.age++;
     this.buf = this.buf.filter((b) => b.age <= CFG.BUFFER);
-    for (const bit of [BTN.P, BTN.K, BTN.S]) if (pressed & bit) this.buf.push({ bit, age: 0 });
+    for (const bit of [BTN.P, BTN.K, BTN.S, BTN.H]) if (pressed & bit) this.buf.push({ bit, age: 0 });
     if ((pressed & BTN.S) && this.cooldown > 0) this.denied = true; // tell the phone it isn't ready
+    if ((pressed & BTN.H) && this.state !== 'heal' && (this.healCd > 0 || this.hp >= this.char.stats.hp)) this.healDenied = true;
     if (frozen) return;
 
     const st = this.char.stats;
     this.t++;
     if (this.inv > 0) this.inv--;
     if (this.cooldown > 0) this.cooldown--;
+    if (this.healCd > 0) this.healCd--;
     const up = !!(bits & BTN.UP);
     const down = !!(bits & BTN.DOWN);
     const blockHeld = !!(bits & BTN.B);
@@ -149,6 +174,7 @@ export class Fighter {
         this.blocking = blockHeld;
         const atk = this.takeAttack(false, dirX !== 0 && dirX === this.facing);
         if (atk) { this.startMove(atk); break; }
+        if (this.takeHeal()) break;
         if (up && !down) {
           this.state = 'air';
           this.vy = st.jumpV;
@@ -159,11 +185,12 @@ export class Fighter {
           this.blocking = false;
           break;
         }
-        if (!this.crouching && !this.blocking && dirX) {
+        if (!this.blocking && dirX) {
           const fwd = dirX === this.facing;
-          this.x += dirX * (fwd ? st.walkF : st.walkB);
+          const k = this.crouching ? CFG.CROUCH_WALK : 1;
+          this.x += dirX * (fwd ? st.walkF : st.walkB) * k;
           this.walking = true;
-          this.walkPhase += (fwd ? 1 : -1) * 0.28;
+          this.walkPhase += (fwd ? 1 : -1) * 0.28 * k;
         }
         break;
       }
@@ -189,6 +216,14 @@ export class Fighter {
           this.state = m.air ? 'air' : 'ground';
           this.crouching = false;
         }
+        break;
+      }
+      case 'heal': {
+        // A hit moves the fighter out of this state in the match; inputs end it here.
+        if (bits & HEAL_BREAK) { this.state = 'ground'; break; }
+        this.healT++;
+        if (this.healT % HEAL_TICK === 0) this.hp = Math.min(this.char.stats.hp, this.hp + 1);
+        if (this.healT >= CFG.HEAL_FRAMES || this.hp >= this.char.stats.hp) this.state = 'ground';
         break;
       }
       case 'hitstun':
@@ -239,13 +274,27 @@ export class Fighter {
       case 'air': return POSES.jump;
       case 'hitstun': return this.lowHit ? POSES.hitstunLow : POSES.hitstun;
       case 'blockstun': return this.crouching ? POSES.crouchBlock : POSES.block;
+      case 'heal': {
+        const b = Math.sin(this.healT * 0.12);
+        return pose('heal', { lean: POSES.heal.lean + b * 0.03 });
+      }
       case 'launched': return POSES.airhit;
       case 'down': return POSES.down;
       case 'ko': return POSES.ko;
     }
     if (this.victory) return POSES.victory;
     if (this.landLag > 0) return POSES.land;
-    if (this.crouching) return this.blocking ? POSES.crouchBlock : POSES.crouch;
+    if (this.crouching) {
+      if (this.blocking) return POSES.crouchBlock;
+      if (!this.walking) return POSES.crouch;
+      // Crouch-walk: a small knee shuffle on the crouch pose.
+      const s = Math.sin(this.walkPhase);
+      const c = POSES.crouch;
+      return pose('crouch', {
+        lF: [c.lF[0] + 0.15 * s, c.lF[1] + 0.12 * Math.max(0, -s)],
+        lB: [c.lB[0] - 0.15 * s, c.lB[1] + 0.12 * Math.max(0, s)],
+      });
+    }
     if (this.blocking) return POSES.block;
     if (this.walking) {
       const s = Math.sin(this.walkPhase);

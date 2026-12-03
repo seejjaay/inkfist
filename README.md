@@ -17,7 +17,7 @@ The **new code** button under the room code starts a fresh room (a second tap is
 
 Windows will ask to let Node through the firewall the first time. Allow **Private networks**, or the phones can't reach the PC. If the QR points at the wrong network adapter, start with `HOST_IP=192.168.x.x npm start`.
 
-No phone handy? Keyboard works too. P1: `WASD` + `F` punch, `G` kick, `H` block, `J` special. P2: arrows + `K` `L` `;` `'`. `Esc` returns to the lobby. Add `?debug` to the display URL to draw hurt/hit boxes.
+No phone handy? Keyboard works too. P1: `WASD` + `F` punch, `G` kick, `H` block, `J` special, `R` heal. P2: arrows + `K` `L` `;` `'`, `P` heal. `Esc` returns to the lobby. Add `?debug` to the display URL to draw hurt/hit boxes.
 
 ## Spectating
 
@@ -41,6 +41,8 @@ Move inputs are direction + button: standing, **down**, **forward**, and in the 
 | Down + Special | Rising kick (anti-air) | Quake stomp (wide low) | **Feather dart** (projectile) |
 
 **Special cooldown:** every special (the three Special-button moves) starts a cooldown shared by that fighter's specials, so you can't spam them. Heavy specials recharge longer: Ronin 3.5-4 s, Ox 4.5-6 s (bear hug is the longest), Crane 2.5-4.5 s (darts are the quickest). The meter under each health bar shows the recharge, the phone's SPECIAL button fills up as it recharges, and pressing it early buzzes and shakes it. A special pressed up to 5 frames early still fires when it's ready, and every round starts with specials ready.
+
+**Heal:** the small HEAL button above the diamond starts a 4 s channel that restores up to 20 HP (1 HP every 12 frames). The fighter stands still while healing: moving, attacking, blocking or getting hit ends it early, and since a healer can't block, every hit lands. Each press starts a 12 s cooldown, even if the heal gets cut short. It does nothing at full HP or while on cooldown (the button shakes instead). Crouching also no longer roots you: hold down + left/right to crouch-walk at half speed.
 
 Block stops high and mid when standing; Down + Block stops low only. A grab ignores block but whiffs on airborne targets. Darts are stopped by a standing block and fly past fighters who are down or launched.
 

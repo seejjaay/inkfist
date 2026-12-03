@@ -27,10 +27,10 @@ const lastBits = { p1: 0, p2: 0 };
 
 const KEYMAP = {
   KeyW: ['p1', BTN.UP], KeyA: ['p1', BTN.LEFT], KeyS: ['p1', BTN.DOWN], KeyD: ['p1', BTN.RIGHT],
-  KeyF: ['p1', BTN.P], KeyG: ['p1', BTN.K], KeyH: ['p1', BTN.B], KeyJ: ['p1', BTN.S],
+  KeyF: ['p1', BTN.P], KeyG: ['p1', BTN.K], KeyH: ['p1', BTN.B], KeyJ: ['p1', BTN.S], KeyR: ['p1', BTN.H],
   ArrowUp: ['p2', BTN.UP], ArrowLeft: ['p2', BTN.LEFT], ArrowDown: ['p2', BTN.DOWN], ArrowRight: ['p2', BTN.RIGHT],
-  KeyK: ['p2', BTN.P], KeyL: ['p2', BTN.K], Semicolon: ['p2', BTN.B], Quote: ['p2', BTN.S],
-  Numpad1: ['p2', BTN.P], Numpad2: ['p2', BTN.K], Numpad3: ['p2', BTN.B], Numpad0: ['p2', BTN.S],
+  KeyK: ['p2', BTN.P], KeyL: ['p2', BTN.K], Semicolon: ['p2', BTN.B], Quote: ['p2', BTN.S], KeyP: ['p2', BTN.H],
+  Numpad1: ['p2', BTN.P], Numpad2: ['p2', BTN.K], Numpad3: ['p2', BTN.B], Numpad0: ['p2', BTN.S], Numpad5: ['p2', BTN.H],
 };
 
 const PICKKEYS = { KeyQ: ['p1', -1], KeyE: ['p1', 1], Comma: ['p2', -1], Period: ['p2', 1] };
@@ -299,8 +299,12 @@ function handleEvent(ev) {
     toPad(SLOTS[ev.slot], { t: 'buzz', ms: 25 });
   } else if (ev.type === 'special') {
     toPad(SLOTS[ev.slot], { t: 'cd', ms: Math.round((ev.frames / 60) * 1000) });
+  } else if (ev.type === 'heal') {
+    toPad(SLOTS[ev.slot], { t: 'cd', ms: Math.round((ev.frames / 60) * 1000), what: 'heal' });
+  } else if (ev.type === 'healBreak') {
+    toPad(SLOTS[ev.slot], { t: 'buzz', ms: 120 });
   } else if (ev.type === 'denied') {
-    toPad(SLOTS[ev.slot], { t: 'deny' });
+    toPad(SLOTS[ev.slot], { t: 'deny', what: ev.what });
   } else if (ev.type === 'matchEnd') {
     for (const s of SLOTS) if (phone[s]) pushStatus(s);
   }

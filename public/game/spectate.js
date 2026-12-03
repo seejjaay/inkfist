@@ -33,6 +33,9 @@ export function snapshot(match, extra = {}) {
       hp: f.hp,
       cd: f.cooldown,
       cm: f.cooldownMax,
+      hc: f.healCd,
+      hm: f.healCdMax,
+      ht: f.healT,
       inv: f.inv > 0 ? 1 : 0,
       vic: f.victory ? 1 : 0,
       p: [f.pose.lean, ...f.pose.aF, ...f.pose.aB, ...f.pose.lF, ...f.pose.lB].map(r3),
@@ -77,6 +80,9 @@ export class Spectator {
       f.hp = fs.hp;
       f.cooldown = fs.cd;
       f.cooldownMax = fs.cm;
+      f.healCd = fs.hc ?? 0;
+      f.healCdMax = fs.hm ?? 0;
+      f.healT = fs.ht ?? 0;
       f.inv = fs.inv;
       f.victory = !!fs.vic;
       f.facing = fs.fc;

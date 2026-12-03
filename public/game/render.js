@@ -11,6 +11,7 @@ const SLOT = [
   { ink: '#c9372c', wash: 'rgba(201,55,44,0.16)', name: 'P1' },
   { ink: '#1d3f72', wash: 'rgba(29,63,114,0.16)', name: 'P2' },
 ];
+const HEAL = '#3f7a3a'; // muted ink green: the one non-slot colour, used only for healing
 const FONT = '"Segoe Print","Bradley Hand","Marker Felt","Comic Sans MS",cursive';
 
 const frac = (n) => n - Math.floor(n);
@@ -79,6 +80,8 @@ export class Renderer {
       this.shake = Math.max(this.shake, heavy ? 14 : 5);
       if (ev.combo >= 2) this.combo = { slot: ev.by, n: ev.combo, life: 80 };
       if (ev.ko) this.flash = 1;
+    } else if (ev.type === 'healBreak') {
+      this.floaters.push({ x: ev.x, y: ev.y, life: 44, text: 'BROKEN', slot: 1 - ev.slot, big: false });
     } else if (ev.type === 'block') {
       this.splats.push({ x: ev.x, y: ev.y, life: 10, max: 10, r: 30, seed: Math.random() * 100, kind: 'block' });
       this.shake = Math.max(this.shake, 2);
@@ -126,6 +129,7 @@ export class Renderer {
     const order = match.fighters[0].state === 'attack' ? [1, 0] : [0, 1];
     for (const i of order) this.drawFighter(match.fighters[i], i, opts.debug);
     this.drawProjectiles(match);
+    this.drawHealing(match);
     this.drawEffects();
     if (opts.debug) this.drawDebug(match);
     ctx.restore();
@@ -363,6 +367,29 @@ export class Renderer {
     }
   }
 
+  /** Hand-drawn plus signs drifting up off a fighter who is channelling a heal. */
+  drawHealing(match) {
+    const { ctx, scale } = this;
+    for (const f of match.fighters) {
+      if (f.state !== 'heal') continue;
+      ctx.strokeStyle = HEAL;
+      ctx.lineCap = 'round';
+      for (let k = 0; k < 4; k++) {
+        const t = frac(f.healT / 50 + k / 4); // 0 -> 1 as each plus rises
+        const x = this.sx(f.x + Math.sin(k * 2.4 + this.seed * 0.3) * 38);
+        const y = this.sy(40 + t * 150);
+        const r = (7 + 4 * Math.sin(t * Math.PI)) * scale;
+        ctx.globalAlpha = Math.sin(t * Math.PI) * 0.9;
+        ctx.lineWidth = 3.5 * scale;
+        ctx.beginPath();
+        ctx.moveTo(x - r, y); ctx.lineTo(x + r, y);
+        ctx.moveTo(x, y - r); ctx.lineTo(x, y + r);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
   drawEffects() {
     const { ctx, scale } = this;
     for (const s of this.splats) {
@@ -532,6 +559,21 @@ export class Renderer {
         ctx.strokeRect(mx - 4 * u, my - 4 * u, mw + 8 * u, mh + 8 * u);
       }
       this.text(ready ? 'SPECIAL ★' : `${(f.cooldown / 60).toFixed(1)}s`, left ? mx + mw + 14 * u : mx - 14 * u, my + mh / 2 + 1 * u, 22, ready ? SLOT[i].ink : '#7a6a55', { align: left ? 'left' : 'right', sw: 5 });
+
+      // heal meter: thinner, under the special meter, same drain-and-refill behaviour
+      const hy = my + mh + 12 * u;
+      const hh = 10 * u;
+      const hReady = f.healCd <= 0;
+      const hFrac = f.healCdMax > 0 ? 1 - f.healCd / f.healCdMax : 1;
+      ctx.fillStyle = 'rgba(27,22,18,0.12)';
+      ctx.fillRect(mx, hy, mw, hh);
+      const hw = mw * hFrac;
+      ctx.fillStyle = hReady ? HEAL : 'rgba(27,22,18,0.42)';
+      ctx.fillRect(left ? mx : mx + mw - hw, hy, hw, hh);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.5 * u;
+      ctx.strokeRect(mx, hy, mw, hh);
+      this.text(f.state === 'heal' ? 'HEALING' : hReady ? 'HEAL ✚' : `${(f.healCd / 60).toFixed(1)}s`, left ? mx + mw + 14 * u : mx - 14 * u, hy + hh / 2 + 1 * u, 17, hReady || f.state === 'heal' ? HEAL : '#7a6a55', { align: left ? 'left' : 'right', sw: 5 });
     }
 
     // timer

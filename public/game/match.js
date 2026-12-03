@@ -12,7 +12,7 @@ export const ROUND_END_FRAMES = 170;
 export const WINS_NEEDED = 2;
 
 const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
-const GRABBABLE = ['ground', 'blockstun', 'hitstun', 'attack'];
+const GRABBABLE = ['ground', 'blockstun', 'hitstun', 'attack', 'heal'];
 
 export class Match {
   constructor() {
@@ -170,6 +170,8 @@ export class Match {
       f.spawns.length = 0;
       if (f.cdStarted) { this.events.push({ type: 'special', slot: i, frames: f.cooldownMax }); f.cdStarted = false; }
       if (f.denied) { this.events.push({ type: 'denied', slot: i }); f.denied = false; }
+      if (f.healStarted) { this.events.push({ type: 'heal', slot: i, frames: f.healCdMax }); f.healStarted = false; }
+      if (f.healDenied) { this.events.push({ type: 'denied', slot: i, what: 'heal' }); f.healDenied = false; }
     });
   }
 
@@ -248,6 +250,7 @@ export class Match {
         stop = Math.max(stop, hit.hitstop - 1);
         this.events.push({ type: 'block', slot: 1 - h.owner, by: h.owner, x: h.x, y: h.y, level: hit.level });
       } else {
+        if (def.state === 'heal') this.events.push({ type: 'healBreak', slot: 1 - h.owner, x: def.x, y: def.y + 150 });
         def.hitsTaken++;
         const scale = Math.max(0.5, 1 - 0.12 * (def.hitsTaken - 1));
         const dmg = Math.max(1, Math.round(hit.damage * scale));

@@ -81,39 +81,48 @@ net.on('hp', ({ hp, max }) => {
 });
 net.on('buzz', ({ ms }) => navigator.vibrate?.(ms)); // Android only; iOS Safari ignores it
 
-// ---------- special cooldown ----------
+// ---------- special + heal cooldowns ----------
 
-const specialBtn = document.querySelector('.b.special');
-const cdFill = $('cdfill');
-let cdTimer = null;
-function clearCooldown() {
-  clearTimeout(cdTimer);
-  specialBtn.classList.remove('cooling');
-  cdFill.style.transition = 'none';
-  cdFill.style.transform = 'scaleY(0)';
+/** A button that fills back up while it recharges, pulses when ready, and shakes when denied. */
+function cooldownButton(btn, fill) {
+  let timer = null;
+  const clear = () => {
+    clearTimeout(timer);
+    btn.classList.remove('cooling');
+    fill.style.transition = 'none';
+    fill.style.transform = 'scaleY(0)';
+  };
+  return {
+    start(ms) {
+      clear();
+      if (!ms) return;
+      btn.classList.add('cooling');
+      fill.style.transform = 'scaleY(1)';
+      void fill.offsetWidth; // restart the transition from full
+      fill.style.transition = `transform ${ms}ms linear`;
+      fill.style.transform = 'scaleY(0)';
+      timer = setTimeout(() => {
+        btn.classList.remove('cooling');
+        btn.classList.remove('ready-pulse');
+        void btn.offsetWidth;
+        btn.classList.add('ready-pulse');
+        navigator.vibrate?.(15);
+      }, ms);
+    },
+    deny() {
+      btn.classList.remove('deny');
+      void btn.offsetWidth;
+      btn.classList.add('deny');
+      navigator.vibrate?.([18, 40, 18]);
+    },
+  };
 }
-net.on('cd', ({ ms }) => {
-  clearCooldown();
-  if (!ms) return;
-  specialBtn.classList.add('cooling');
-  cdFill.style.transform = 'scaleY(1)';
-  void cdFill.offsetWidth; // restart the transition from full
-  cdFill.style.transition = `transform ${ms}ms linear`;
-  cdFill.style.transform = 'scaleY(0)';
-  cdTimer = setTimeout(() => {
-    specialBtn.classList.remove('cooling');
-    specialBtn.classList.remove('ready-pulse');
-    void specialBtn.offsetWidth;
-    specialBtn.classList.add('ready-pulse');
-    navigator.vibrate?.(15);
-  }, ms);
-});
-net.on('deny', () => {
-  specialBtn.classList.remove('deny');
-  void specialBtn.offsetWidth;
-  specialBtn.classList.add('deny');
-  navigator.vibrate?.([18, 40, 18]);
-});
+const cooldowns = {
+  special: cooldownButton(document.querySelector('.b.special'), $('cdfill')),
+  heal: cooldownButton(document.querySelector('.b.heal'), $('healfill')),
+};
+net.on('cd', ({ ms, what = 'special' }) => cooldowns[what]?.start(ms));
+net.on('deny', ({ what = 'special' }) => cooldowns[what]?.deny());
 net.on('status', ({ text, mode }) => {
   $('msg').textContent = text || '';
   body.classList.toggle('lobby', mode === 'lobby');
