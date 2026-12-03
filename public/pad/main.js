@@ -161,10 +161,16 @@ function rebuildButtons() {
   send();
 }
 
+// setPointerCapture throws if the pointer is already gone (a quick tap during a janky frame);
+// that must not abort the handler halfway and leave state half-set.
+function capture(el, id) {
+  try { el.setPointerCapture?.(id); } catch { /* pointer already released */ }
+}
+
 for (const b of buttons) {
   const down = (e) => {
     e.preventDefault();
-    b.el.setPointerCapture?.(e.pointerId);
+    capture(b.el, e.pointerId);
     b.pointers.add(e.pointerId);
     tryFullscreen();
     rebuildButtons();
@@ -231,10 +237,12 @@ function stickEnd(e) {
 }
 
 stickEl.addEventListener('pointerdown', (e) => {
-  if (stick.pointer !== null) return;
   e.preventDefault();
+  // Mobile browsers sometimes never deliver the end event for a touch (system gestures, palm
+  // rejection, fullscreen/orientation changes). Latching onto the old id would ignore every new
+  // touch until the page is backgrounded, so a fresh touch on the stick always takes it over.
   stick.pointer = e.pointerId;
-  stickEl.setPointerCapture?.(e.pointerId);
+  capture(stickEl, e.pointerId);
   tryFullscreen();
   stickMove(e);
 });
@@ -244,6 +252,24 @@ stickEl.addEventListener('pointercancel', stickEnd);
 stickEl.addEventListener('lostpointercapture', stickEnd);
 
 // ---------- hygiene ----------
+
+// Window-level safety net, capture phase so it runs before the element handlers.
+// A primary touch pointerdown means no other finger is on the glass, so anything still held is
+// a touch whose end event was lost: drop it before the new touch is handled.
+addEventListener('pointerdown', (e) => {
+  if (e.isPrimary && e.pointerType === 'touch' && (stick.pointer !== null || buttons.some((b) => b.pointers.size))) {
+    releaseAll();
+  }
+}, true);
+// End events that land outside the element (capture lost or never taken) still release it.
+for (const type of ['pointerup', 'pointercancel']) {
+  addEventListener(type, (e) => {
+    stickEnd(e);
+    let changed = false;
+    for (const b of buttons) changed = b.pointers.delete(e.pointerId) || changed;
+    if (changed) rebuildButtons();
+  }, true);
+}
 
 for (const type of ['contextmenu', 'gesturestart', 'gesturechange', 'dblclick']) {
   addEventListener(type, (e) => e.preventDefault());
